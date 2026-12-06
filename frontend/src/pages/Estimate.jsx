@@ -5,13 +5,15 @@ import JobForm from '../components/JobForm.jsx'
 import PinBar from '../components/PinBar.jsx'
 import { WeekPicker } from './Admin.jsx'
 
-// /estimate — Faraz's pay view (black & gold, same look as the current portal).
+// Estimate view — Faraz's pay view (black & gold).
 // Reads accepted jobs only. Week selector, per-driver tables grouped by day
 // with daily totals, header totals (today / week / month / all), search box,
 // click a driver to see only that driver, mark Owed/Paid, settle a driver's
 // whole balance, and manual add (posted as accepted + source "manual" so the
 // entries appear in the totals immediately).
-export default function EstimatePage() {
+// Exported as EstimateView so the Admin panel can embed the same view;
+// EstimatePage below is the standalone /estimate route (unchanged behaviour).
+export function EstimateView({ adminMode = false, onAuthError } = {}) {
   const [drivers, setDrivers] = useState([])
   const [weeks, setWeeks] = useState([])
   const [week, setWeek] = useState('')
@@ -70,6 +72,7 @@ export default function EstimatePage() {
       setPin('')
       setPinUnlocked(false)
       setError('Admin PIN needed (or wrong PIN) — unlock at the top and try again.')
+      if (onAuthError) onAuthError()
       return true
     }
     return false
@@ -153,11 +156,14 @@ export default function EstimatePage() {
   const focusedName = focusedDriver ? est?.drivers.find((d) => d.driverId === focusedDriver)?.name : null
 
   return (
-    <section className="page">
-      <div className="page-head">
-        <h2>Estimate Portal</h2>
-        <PinBar onUnlock={() => setPinUnlocked(true)} />
-      </div>
+    <>
+      {!adminMode && (
+        <div className="page-head">
+          <h2>Estimate Portal</h2>
+          <PinBar onUnlock={() => setPinUnlocked(true)} />
+        </div>
+      )}
+      {adminMode && <h3>Estimate — pay summary</h3>}
       <p className="muted">Pay owed per driver, from accepted jobs only.</p>
       {error && <p className="error">{error}</p>}
       {notice && <p className="notice">{notice}</p>}
@@ -242,10 +248,11 @@ export default function EstimatePage() {
                   {g.jobs.length} job{g.jobs.length !== 1 ? 's' : ''} · {fmtMoney(g.total)}
                 </span>
               </div>
-              <table className="jobs-table">
+              <div className="table-scroll"><table className="jobs-table">
                 <thead>
                   <tr>
                     <th>Route / suburb</th>
+                    <th>Time</th>
                     <th>Pay</th>
                     <th>Payment</th>
                   </tr>
@@ -259,6 +266,7 @@ export default function EstimatePage() {
                         <span className="muted"> · {job.suburb}</span>
                         {job.details && <div className="muted small">{job.details}</div>}
                       </td>
+                      <td className="time">{job.time || '—'}</td>
                       <td className="money">{fmtMoney(job.pay)}</td>
                       <td>
                         <button
@@ -273,7 +281,7 @@ export default function EstimatePage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           ))}
         </div>
@@ -294,6 +302,15 @@ export default function EstimatePage() {
           submitting={adding}
         />
       </div>
+    </>
+  )
+}
+
+// /estimate — standalone route. Same view as the one embedded in /admin.
+export default function EstimatePage() {
+  return (
+    <section className="page">
+      <EstimateView />
     </section>
   )
 }

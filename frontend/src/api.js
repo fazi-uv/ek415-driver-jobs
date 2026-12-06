@@ -6,6 +6,7 @@
 const BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
 
 const PIN_KEY = 'ek415-admin-pin'
+const DRIVER_KEY = 'ek415-driver-login'
 
 export function getPin() {
   return sessionStorage.getItem(PIN_KEY) || ''
@@ -18,6 +19,21 @@ export function setPin(pin) {
 
 export function hasPin() {
   return !!getPin()
+}
+
+// Logged-in driver (Drivers tab login). Kept in localStorage so a driver
+// stays logged in across visits on their own phone.
+export function getDriverLogin() {
+  try {
+    return JSON.parse(localStorage.getItem(DRIVER_KEY) || 'null')
+  } catch {
+    return null
+  }
+}
+
+export function setDriverLogin(driver) {
+  if (driver) localStorage.setItem(DRIVER_KEY, JSON.stringify({ id: driver.id, name: driver.name, phone: driver.phone || '' }))
+  else localStorage.removeItem(DRIVER_KEY)
 }
 
 async function request(path, { method = 'GET', body, pin = false } = {}) {
@@ -40,7 +56,10 @@ async function request(path, { method = 'GET', body, pin = false } = {}) {
 // --- Reads (open) ---
 export const api = {
   health: () => request('/api/health'),
-  listDrivers: () => request('/api/drivers').then((d) => d.drivers),
+  // listDrivers(admin=true) sends the admin PIN, so the response includes
+  // each driver's login PIN — admin panel only. Open reads never see a PIN.
+  listDrivers: (admin = false) =>
+    request('/api/drivers', admin ? { pin: true } : {}).then((d) => d.drivers),
   listJobs: (params = {}) => {
     const q = new URLSearchParams()
     if (params.week) q.set('week', params.week)
@@ -69,6 +88,12 @@ export const api = {
   settleDriver: (driverId) =>
     request(`/api/drivers/${driverId}/settle`, { method: 'POST', body: {}, pin: true }),
 
-  // --- Driver (no PIN in v1) ---
-  acceptJob: (id) => request(`/api/jobs/${id}/accept`, { method: 'POST', body: {} }).then((d) => d.job),
+  // --- Driver login (name + personal PIN set by Faraz) ---
+  // Accept takes the accepting driver's id — the job moves to their name.
+  acceptJob: (id, driverId) =>
+    request(`/api/jobs/${id}/accept`, { method: 'POST', body: { driverId } }).then((d) => d.job),
+  // Driver login: name + the personal PIN Faraz gave that driver. The PIN
+  // itself is never stored in the browser — only the driver's identity.
+  loginDriver: (name, pin) =>
+    request('/api/drivers/login', { method: 'POST', body: { name, pin } }).then((d) => d.driver),
 }

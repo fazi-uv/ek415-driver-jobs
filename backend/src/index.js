@@ -26,6 +26,10 @@ function isDate(str) {
   return typeof str === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(str) && !Number.isNaN(Date.parse(str + 'T00:00:00Z'));
 }
 
+function isTime(str) {
+  return typeof str === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(str);
+}
+
 // Monday of the week containing `dateStr` (YYYY-MM-DD), returned as YYYY-MM-DD.
 function mondayOf(dateStr) {
   const d = new Date(dateStr + 'T00:00:00Z');
@@ -69,14 +73,21 @@ async function weekList(db) {
   );
 }
 
-function driverOut(row) {
-  return { id: row.id, name: row.name, phone: row.phone, vehicle: row.vehicle, notes: row.notes, createdAt: row.created_at };
+// PINs are stored in plain text in D1 by design: Faraz must be able to SEE
+// each driver's PIN in the admin panel and hand it to that driver personally.
+// The boundary: driverOut NEVER includes the PIN unless includePin is true,
+// and includePin is only ever true for requests carrying a valid X-Admin-PIN.
+// Open reads (driver board, login responses) never see a PIN.
+function driverOut(row, includePin = false) {
+  const out = { id: row.id, name: row.name, phone: row.phone, vehicle: row.vehicle, notes: row.notes, createdAt: row.created_at };
+  if (includePin) out.pin = row.pin || null;
+  return out;
 }
 
 function jobOut(row) {
   return {
     id: row.id, driverId: row.driver_id, driverName: row.driver_name,
-    date: row.date, pickup: row.pickup, dropoff: row.dropoff, suburb: row.suburb,
+    date: row.date, time: row.time || null, pickup: row.pickup, dropoff: row.dropoff, suburb: row.suburb,
     details: row.details, pay: toDollars(row.pay_cents),
     status: row.status, paymentStatus: row.payment_status, source: row.source,
     weekStart: row.week_start, createdAt: row.created_at,
@@ -84,7 +95,10 @@ function jobOut(row) {
   };
 }
 
-const JOB_SELECT = `SELECT j.*, d.name AS driver_name FROM jobs j JOIN drivers d ON d.id = j.driver_id`;
+// Open job board (Dec 2026): a posted job has NO driver yet (driver_id NULL).
+// Any driver picks their name in the Drivers Portal and accepts it —
+// accept sets driver_id and moves the job to accepted.
+const JOB_SELECT = `SELECT j.*, d.name AS driver_name FROM jobs j LEFT JOIN drivers d ON d.id = j.driver_id`;
 
 // Admin writes need the PIN. Fails closed when ADMIN_PIN is not configured.
 function requireAdmin(request, env) {
@@ -92,6 +106,15 @@ function requireAdmin(request, env) {
   const pin = request.headers.get('X-Admin-PIN');
   if (!pin || pin !== env.ADMIN_PIN) return err('Wrong or missing admin PIN', 401);
   return null;
+}
+
+// Non-throwing version of the admin check: true only when the request
+// carries the correct admin PIN. Used for conditional data — driver PINs
+// are included in a read only for a verified admin request.
+function isAdmin(request, env) {
+  if (!env.ADMIN_PIN) return false;
+  const pin = request.headers.get('X-Admin-PIN');
+  return !!pin && pin === env.ADMIN_PIN;
 }
 
 async function readBody(request) {
@@ -119,21 +142,44 @@ async function route(request, env, url) {
   // ---- Drivers ------------------------------------------------------------
   if (seg[1] === 'drivers' && seg.length === 2) {
     if (method === 'GET') {
+      // PINs are included ONLY when the request carries a valid admin PIN.
+      // Open reads (driver board) never see a PIN.
+      const admin = isAdmin(request, env);
       const { results } = await db.prepare('SELECT * FROM drivers ORDER BY created_at ASC, name ASC').all();
-      return json({ drivers: results.map(driverOut) });
+      return json({ drivers: results.map((r) => driverOut(r, admin)) });
     }
     if (method === 'POST') {
       const auth = requireAdmin(request, env);
       if (auth) return auth;
       const body = await readBody(request);
       if (!body || typeof body.name !== 'string' || !body.name.trim()) return err('Driver name is required');
+      const pin = typeof body.pin === 'string' && body.pin.trim() ? body.pin.trim() : null;
       const id = crypto.randomUUID();
       await db.prepare(
-        'INSERT INTO drivers (id, name, phone, vehicle, notes, created_at) VALUES (?, ?, ?, ?, ?, ?)'
-      ).bind(id, body.name.trim(), String(body.phone || ''), String(body.vehicle || ''), String(body.notes || ''), now()).run();
+        'INSERT INTO drivers (id, name, phone, vehicle, notes, created_at, pin) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      ).bind(id, body.name.trim(), String(body.phone || ''), String(body.vehicle || ''), String(body.notes || ''), now(), pin).run();
       const row = await db.prepare('SELECT * FROM drivers WHERE id = ?').bind(id).first();
-      return json({ driver: driverOut(row) }, 201);
+      return json({ driver: driverOut(row, true) }, 201);
     }
+  }
+
+  // ---- Driver login (name + personal PIN) ---------------------------------
+  // Open endpoint, no admin PIN. Faraz sets each driver's PIN in the Admin
+  // Drivers tab and gives it to that driver personally. A driver with no PIN
+  // set yet cannot log in — they are told to ask Faraz for their login PIN.
+  if (seg[1] === 'drivers' && seg.length === 3 && seg[2] === 'login' && method === 'POST') {
+    const body = await readBody(request);
+    if (!body) return err('Invalid JSON body');
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    const pin = typeof body.pin === 'string' ? body.pin.trim() : '';
+    if (!name) return err('Name is required');
+    if (!pin) return err('PIN is required');
+    const { results } = await db.prepare('SELECT * FROM drivers').all();
+    const driver = results.find((r) => r.name.trim().toLowerCase() === name.toLowerCase());
+    if (!driver) return err('No driver with that name — ask Faraz to add you', 401);
+    if (!driver.pin) return err('No login PIN set for this driver yet — ask Faraz for your login PIN', 401);
+    if (driver.pin !== pin) return err('Wrong PIN — check the PIN Faraz gave you', 401);
+    return json({ driver: driverOut(driver) });
   }
 
   if (seg[1] === 'drivers' && seg.length === 3) {
@@ -146,14 +192,20 @@ async function route(request, env, url) {
       const row = await db.prepare('SELECT * FROM drivers WHERE id = ?').bind(id).first();
       if (!row) return err('Driver not found', 404);
       const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim() : row.name;
+      // PIN: absent = keep the current PIN; non-empty string = set it;
+      // empty string = clear it (driver can no longer log in until a new
+      // PIN is set). Only the admin panel ever sends this.
+      const nextPin = body.pin === undefined
+        ? row.pin
+        : (typeof body.pin === 'string' && body.pin.trim() ? body.pin.trim() : null);
       await db.prepare(
-        'UPDATE drivers SET name = ?, phone = ?, vehicle = ?, notes = ? WHERE id = ?'
+        'UPDATE drivers SET name = ?, phone = ?, vehicle = ?, notes = ?, pin = ? WHERE id = ?'
       ).bind(name,
         typeof body.phone === 'string' ? body.phone : row.phone,
         typeof body.vehicle === 'string' ? body.vehicle : row.vehicle,
-        typeof body.notes === 'string' ? body.notes : row.notes, id).run();
+        typeof body.notes === 'string' ? body.notes : row.notes, nextPin, id).run();
       const updated = await db.prepare('SELECT * FROM drivers WHERE id = ?').bind(id).first();
-      return json({ driver: driverOut(updated) });
+      return json({ driver: driverOut(updated, true) });
     }
     if (method === 'DELETE') {
       const auth = requireAdmin(request, env);
@@ -206,22 +258,28 @@ async function route(request, env, url) {
       if (auth) return auth;
       const body = await readBody(request);
       if (!body) return err('Invalid JSON body');
-      if (!body.driverId) return err('driverId is required');
+      // Open board: driverId is optional — a posted job starts unassigned.
+      const driverId = body.driverId || null;
       if (!isDate(body.date)) return err('date must be YYYY-MM-DD');
       if (typeof body.suburb !== 'string' || !body.suburb.trim()) return err('suburb is required');
       const pay = Number(body.pay);
       if (!Number.isFinite(pay) || pay < 0) return err('pay must be a number >= 0');
-      const driver = await db.prepare('SELECT id FROM drivers WHERE id = ?').bind(body.driverId).first();
-      if (!driver) return err('Driver not found', 404);
+      const time = body.time ? String(body.time) : null;
+      if (time && !isTime(time)) return err('time must be HH:MM (24-hour)');
       const status = body.status === 'accepted' ? 'accepted' : 'posted';
+      if (status === 'accepted' && !driverId) return err('An accepted job needs a driver');
+      if (driverId) {
+        const driver = await db.prepare('SELECT id FROM drivers WHERE id = ?').bind(driverId).first();
+        if (!driver) return err('Driver not found', 404);
+      }
       const source = body.source === 'manual' ? 'manual' : 'admin';
       const id = crypto.randomUUID();
       const ts = now();
       await db.prepare(
-        `INSERT INTO jobs (id, driver_id, date, pickup, dropoff, suburb, details, pay_cents,
+        `INSERT INTO jobs (id, driver_id, date, time, pickup, dropoff, suburb, details, pay_cents,
           status, payment_status, source, week_start, created_at, accepted_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'owed', ?, ?, ?, ?)`
-      ).bind(id, body.driverId, body.date, String(body.pickup || ''), String(body.dropoff || ''),
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'owed', ?, ?, ?, ?)`
+      ).bind(id, driverId, body.date, time, String(body.pickup || ''), String(body.dropoff || ''),
         body.suburb.trim(), String(body.details || ''), toCents(pay), status, source,
         mondayOf(body.date), ts, status === 'accepted' ? ts : null).run();
       const row = await db.prepare(JOB_SELECT + ' WHERE j.id = ?').bind(id).first();
@@ -239,8 +297,11 @@ async function route(request, env, url) {
       if (!body) return err('Invalid JSON body');
       const row = await db.prepare('SELECT * FROM jobs WHERE id = ?').bind(id).first();
       if (!row) return err('Job not found', 404);
-      if (body.driverId && body.driverId !== row.driver_id) {
-        const d = await db.prepare('SELECT id FROM drivers WHERE id = ?').bind(body.driverId).first();
+      // driverId: undefined = keep, null = unassign, id = assign. Accepted
+      // jobs must always have a driver.
+      const nextDriverId = body.driverId === undefined ? row.driver_id : (body.driverId || null);
+      if (nextDriverId) {
+        const d = await db.prepare('SELECT id FROM drivers WHERE id = ?').bind(nextDriverId).first();
         if (!d) return err('Driver not found', 404);
       }
       if (body.date && !isDate(body.date)) return err('date must be YYYY-MM-DD');
@@ -251,22 +312,27 @@ async function route(request, env, url) {
       if (body.suburb !== undefined && (typeof body.suburb !== 'string' || !body.suburb.trim())) {
         return err('suburb must not be empty');
       }
+      const nextStatus = body.status === 'posted' || body.status === 'accepted' ? body.status : row.status;
+      if (nextStatus === 'accepted' && !nextDriverId) return err('An accepted job needs a driver');
+      const nextTime = body.time === undefined ? row.time : (body.time ? String(body.time) : null);
+      if (nextTime && !isTime(nextTime)) return err('time must be HH:MM (24-hour)');
       const next = {
-        driver_id: body.driverId || row.driver_id,
+        driver_id: nextDriverId,
         date: body.date || row.date,
+        time: nextTime,
         pickup: typeof body.pickup === 'string' ? body.pickup : row.pickup,
         dropoff: typeof body.dropoff === 'string' ? body.dropoff : row.dropoff,
         suburb: typeof body.suburb === 'string' ? body.suburb.trim() : row.suburb,
         details: typeof body.details === 'string' ? body.details : row.details,
         pay_cents: body.pay !== undefined ? toCents(Number(body.pay)) : row.pay_cents,
-        status: body.status === 'posted' || body.status === 'accepted' ? body.status : row.status,
+        status: nextStatus,
         payment_status: body.paymentStatus === 'owed' || body.paymentStatus === 'paid' ? body.paymentStatus : row.payment_status,
       };
       const acceptedAt = next.status === 'accepted' ? (row.accepted_at || now()) : row.accepted_at;
       await db.prepare(
-        `UPDATE jobs SET driver_id = ?, date = ?, pickup = ?, dropoff = ?, suburb = ?, details = ?,
+        `UPDATE jobs SET driver_id = ?, date = ?, time = ?, pickup = ?, dropoff = ?, suburb = ?, details = ?,
           pay_cents = ?, status = ?, payment_status = ?, week_start = ?, accepted_at = ? WHERE id = ?`
-      ).bind(next.driver_id, next.date, next.pickup, next.dropoff, next.suburb, next.details,
+      ).bind(next.driver_id, next.date, next.time, next.pickup, next.dropoff, next.suburb, next.details,
         next.pay_cents, next.status, next.payment_status, mondayOf(next.date), acceptedAt, id).run();
       const updated = await db.prepare(JOB_SELECT + ' WHERE j.id = ?').bind(id).first();
       return json({ job: jobOut(updated) });
@@ -280,12 +346,19 @@ async function route(request, env, url) {
   }
 
   // ---- Job: accept (driver) / payment --------------------------------------
+  // Open board: the driver picks their name in the Driver Portal and sends
+  // { driverId }. Accept assigns the job to that driver and marks it accepted.
   if (seg[1] === 'jobs' && seg.length === 4 && seg[3] === 'accept' && method === 'POST') {
+    const body = await readBody(request);
+    const driverId = body && body.driverId ? String(body.driverId) : null;
+    if (!driverId) return err('driverId is required — pick your name first');
+    const driver = await db.prepare('SELECT id FROM drivers WHERE id = ?').bind(driverId).first();
+    if (!driver) return err('Driver not found', 400);
     const row = await db.prepare('SELECT * FROM jobs WHERE id = ?').bind(seg[2]).first();
     if (!row) return err('Job not found', 404);
     if (row.status === 'accepted') return err('Job is already accepted', 409);
     const ts = now();
-    await db.prepare("UPDATE jobs SET status = 'accepted', accepted_at = ? WHERE id = ?").bind(ts, seg[2]).run();
+    await db.prepare("UPDATE jobs SET driver_id = ?, status = 'accepted', accepted_at = ? WHERE id = ?").bind(driverId, ts, seg[2]).run();
     const updated = await db.prepare(JOB_SELECT + ' WHERE j.id = ?').bind(seg[2]).first();
     return json({ job: jobOut(updated) });
   }

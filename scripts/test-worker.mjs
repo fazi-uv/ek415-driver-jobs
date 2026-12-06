@@ -81,24 +81,31 @@ r = await call('GET', '/api/jobs?status=posted');
 check('posted jobs (none yet)', r.data.jobs.length, 0);
 
 // Admin auth
-r = await call('POST', '/api/jobs', { driverId: 'ghuman', date: '2026-12-07', suburb: 'Parramatta', pay: 90 });
+r = await call('POST', '/api/jobs', { date: '2026-12-07', suburb: 'Parramatta', pay: 90 });
 check('post job without PIN -> 401', r.status, 401);
-r = await call('POST', '/api/jobs', { driverId: 'ghuman', date: '2026-12-07', suburb: 'Parramatta', pay: 90 }, { 'X-Admin-PIN': 'wrong' });
+r = await call('POST', '/api/jobs', { date: '2026-12-07', suburb: 'Parramatta', pay: 90 }, { 'X-Admin-PIN': 'wrong' });
 check('post job with wrong PIN -> 401', r.status, 401);
 
-// Full flow: admin posts -> driver sees it -> accepts -> estimate
-r = await call('POST', '/api/jobs', { driverId: 'ghuman', date: '2026-12-07', suburb: 'Parramatta', pay: 90 }, { 'X-Admin-PIN': 'test-pin-123' });
+// Full flow (open board): admin posts with NO driver -> any driver accepts -> estimate
+r = await call('POST', '/api/jobs', { date: '2026-12-07', time: '09:30', suburb: 'Parramatta', pay: 90 }, { 'X-Admin-PIN': 'test-pin-123' });
 check('post job with PIN -> 201', r.status, 201);
 check('new job is posted', r.data.job.status, 'posted');
+check('new job is unassigned', r.data.job.driverId, null);
+check('time round-trips', r.data.job.time, '09:30');
 const jobId = r.data.job.id;
 r = await call('GET', '/api/jobs?week=2026-12-07&status=posted');
 check('driver portal sees posted job', r.data.jobs.length, 1);
 r = await call('GET', '/api/estimate?week=2026-12-07');
 check('estimate empty before accept', r.data.jobCount, 0);
-r = await call('POST', `/api/jobs/${jobId}/accept`);
+r = await call('POST', `/api/jobs/${jobId}/accept`, {});
+check('accept without driverId -> 400', r.status, 400);
+r = await call('POST', `/api/jobs/${jobId}/accept`, { driverId: 'no-such-driver' });
+check('accept with unknown driver -> 400', r.status, 400);
+r = await call('POST', `/api/jobs/${jobId}/accept`, { driverId: 'ghuman' });
 check('accept -> 200', r.status, 200);
 check('job now accepted', r.data.job.status, 'accepted');
-r = await call('POST', `/api/jobs/${jobId}/accept`);
+check('job now under Ghuman', [r.data.job.driverId, r.data.job.driverName], ['ghuman', 'Ghuman']);
+r = await call('POST', `/api/jobs/${jobId}/accept`, { driverId: 'shahzaib' });
 check('accept again -> 409', r.status, 409);
 r = await call('GET', '/api/estimate?week=2026-12-07');
 check('estimate after accept', [r.data.jobCount, r.data.grandTotal, r.data.label], [1, 90, 'Week Two']);
@@ -121,8 +128,62 @@ r = await call('GET', '/api/estimate?week=2026-11-30');
 check('Ghuman owed 0 after settle', r.data.drivers.find((d) => d.name === 'Ghuman').owed, 0);
 
 // Validation + delete
-r = await call('POST', '/api/jobs', { driverId: 'ghuman', date: '2026-12-07', suburb: 'X', pay: -5 }, { 'X-Admin-PIN': 'test-pin-123' });
+r = await call('POST', '/api/jobs', { date: '2026-12-07', suburb: 'X', pay: -5 }, { 'X-Admin-PIN': 'test-pin-123' });
 check('negative pay -> 400', r.status, 400);
+r = await call('POST', '/api/jobs', { date: '2026-12-07', suburb: 'X', pay: 10, status: 'accepted' }, { 'X-Admin-PIN': 'test-pin-123' });
+check('accepted job without driver -> 400', r.status, 400);
+r = await call('POST', '/api/jobs', { date: '2026-12-07', time: '25:00', suburb: 'X', pay: 10 }, { 'X-Admin-PIN': 'test-pin-123' });
+check('bad time -> 400', r.status, 400);
+
+// Driver login (name + personal PIN set by Faraz) — no self-registration,
+// no OTP. PINs are only ever returned to a verified admin request.
+r = await call('POST', '/api/drivers/register', { name: 'Test Driver', phone: '0400 111 222' });
+check('register endpoint removed -> 404', r.status, 404);
+
+// Create a driver WITH a PIN (admin) — the admin response includes the PIN.
+r = await call('POST', '/api/drivers', { name: 'Test Driver', phone: '0400 111 222', pin: '2468' }, { 'X-Admin-PIN': 'test-pin-123' });
+check('create driver with PIN -> 201', [r.status, r.data.driver.pin], [201, '2468']);
+const testDriverId = r.data.driver.id;
+
+// Open drivers list must NOT include PINs.
+r = await call('GET', '/api/drivers');
+check('open drivers list has no PINs', r.data.drivers.every((d) => d.pin === undefined), true);
+check('drivers 17 with test driver', r.data.drivers.length, 17);
+// Admin drivers list DOES include PINs.
+r = await call('GET', '/api/drivers', undefined, { 'X-Admin-PIN': 'test-pin-123' });
+check('admin drivers list includes PIN', r.data.drivers.find((d) => d.id === testDriverId).pin, '2468');
+
+// Login: correct PIN works, wrong PIN / unknown name / no PIN fail.
+r = await call('POST', '/api/drivers/login', { name: 'Test Driver', pin: '2468' });
+check('login correct PIN -> 200', [r.status, r.data.driver.name], [200, 'Test Driver']);
+check('login response has no PIN', r.data.driver.pin, undefined);
+r = await call('POST', '/api/drivers/login', { name: 'test driver', pin: '2468' });
+check('login name is case-insensitive', r.status, 200);
+r = await call('POST', '/api/drivers/login', { name: 'Test Driver', pin: '0000' });
+check('login wrong PIN -> 401', r.status, 401);
+r = await call('POST', '/api/drivers/login', { name: 'Nobody Here', pin: '2468' });
+check('login unknown driver -> 401', r.status, 401);
+r = await call('POST', '/api/drivers/login', { name: 'Ghuman', pin: '2468' });
+check('login driver with no PIN -> 401 ask Faraz', [r.status, (r.data.error || '').includes('ask Faraz')], [401, true]);
+
+// Change the PIN (admin) — old PIN stops working, new one works.
+r = await call('PUT', `/api/drivers/${testDriverId}`, { pin: '1357' }, { 'X-Admin-PIN': 'test-pin-123' });
+check('change PIN -> response shows new PIN', r.data.driver.pin, '1357');
+r = await call('POST', '/api/drivers/login', { name: 'Test Driver', pin: '2468' });
+check('login old PIN after change -> 401', r.status, 401);
+r = await call('POST', '/api/drivers/login', { name: 'Test Driver', pin: '1357' });
+check('login new PIN -> 200', r.status, 200);
+
+// Clear the PIN — driver cannot log in until a new PIN is set.
+r = await call('PUT', `/api/drivers/${testDriverId}`, { pin: '' }, { 'X-Admin-PIN': 'test-pin-123' });
+check('clear PIN -> null', r.data.driver.pin, null);
+r = await call('POST', '/api/drivers/login', { name: 'Test Driver', pin: '1357' });
+check('login after PIN cleared -> 401 ask Faraz', [r.status, (r.data.error || '').includes('ask Faraz')], [401, true]);
+
+r = await call('DELETE', `/api/drivers/${testDriverId}`, undefined, { 'X-Admin-PIN': 'test-pin-123' });
+check('delete test driver', [r.status, r.data.ok], [200, true]);
+r = await call('GET', '/api/drivers');
+check('drivers back to 16', r.data.drivers.length, 16);
 r = await call('DELETE', `/api/jobs/${manualId}`, undefined, { 'X-Admin-PIN': 'test-pin-123' });
 check('delete manual job', [r.status, r.data.ok], [200, true]);
 

@@ -4,14 +4,16 @@ One app, one shared database, three portals for Faraz's EK415 driver jobs in Syd
 
 | Portal | Route | Who | What |
 |---|---|---|---|
-| **Admin Portal** | `/admin` | Faraz only (PIN) | Add drivers, post jobs, week-wise view of all jobs |
-| **Drivers Job Portal** | `/driver` | Drivers only | A driver sees jobs posted for them and **Accepts** them |
-| **Estimate Portal** | `/estimate` | Faraz | Accepted jobs under each driver's name with pay, daily/weekly/grand totals, Owed/Paid, settle balance — plus manual add |
+| **Admin Portal** | `/admin` | Faraz only (PIN) | Four tabs — Post Job, Drivers, Jobs, Estimate (full pay summary embedded). Add drivers, post jobs (no driver at post time), week-wise view of all jobs showing who accepted each one |
+| **Drivers Job Portal** | `/driver` | Drivers only | Login with name + personal PIN (set by Faraz in Admin), then the open board: all posted jobs, **Accept** any of them |
+| **Estimate Portal** | `/estimate` | Faraz | Accepted jobs under each driver's name with pay, date and time, daily/weekly/grand totals, Owed/Paid, settle balance — plus manual add |
+
+The home page (`/`) is a clean landing: just two big options, **Admin** and **Driver**. Driver goes to the driver login; Admin goes to the admin panel (ADMIN_PIN gate).
 
 ## The flow (automatic, no copying between portals)
-1. Faraz posts a job in **Admin** → it appears in the **Drivers Job Portal** for that driver.
-2. The driver taps **Accept** → the job lands in the **Estimate Portal** under that driver's name, with its pay.
-3. Faraz can also add jobs directly in **Estimate** (manual add) — those are already-done work, so they appear in the totals immediately and never go through the Driver Portal.
+1. Faraz posts a job in **Admin** (date + time, pickup, drop-off, suburb, pay, additional note — no driver chosen) → it appears on the **open board** in the **Drivers Job Portal** as "Not accepted yet".
+2. A driver logs in on the Drivers tab (name + the personal PIN Faraz gave them) and taps **Accept** on any open job → the job leaves the board and lands in the **Estimate Portal** under that driver's name, with its pay, date and time — and in Admin → Jobs as "Accepted by <name>".
+3. Faraz can also add jobs directly in **Estimate** (manual add) — those are already-done work, so they appear in the totals immediately and never go through the Driver Portal. The same Estimate view is embedded in the Admin panel (Estimate tab); `/estimate` still works on its own.
 
 ## Stack — and why
 - **Frontend:** React + Vite (`frontend/`), one app with three sections, black & gold like the current Estimate Portal. Hosted on **Cloudflare Pages** (one domain, three routes).
@@ -54,11 +56,12 @@ node scripts/test-db.mjs       # schema + seed + post → accept → estimate �
 ## Auth (v1, simple — see API.md)
 - Reads are open (drivers need to see jobs without a login).
 - Admin writes need `X-Admin-PIN` = the `ADMIN_PIN` Worker secret. Faraz picks the PIN at deploy time; it is never written in this repo.
-- Drivers accept by picking their own name — no per-driver PIN in v1. Add per-driver PINs later if Faraz wants them.
+- Drivers log in by name + personal PIN (`POST /api/drivers/login`). Faraz sets a different PIN for every driver in the Admin Drivers tab — a PIN box sits in front of every driver row, showing the current PIN with a Set button — and gives each driver their name + PIN personally. No self-registration, no OTP. The login is remembered on their phone (the PIN itself is never stored in the browser). Accept uses the logged-in driver. A driver with no PIN set cannot log in yet ("ask Faraz for your login PIN").
+- Driver PINs are stored in plain text in D1 (`drivers.pin`) so Faraz can see them in the Admin panel; they are only ever returned to a request carrying a valid admin PIN. Open reads never include them.
 
 ## Decisions Faraz should confirm
 1. **One domain, three routes** (`/admin`, `/driver`, `/estimate`) — not three separate domains. Cheaper, one deploy, and the shared database is what connects them, not the domain.
 2. **Workers + D1 instead of Node on Render** — see "Stack" above. No extra monthly cost on Cloudflare's free tier at this scale.
-3. **Admin PIN (not full accounts)** for v1; drivers identify by name only.
+3. **Admin PIN (not full accounts)** for v1; drivers log in with a personal PIN set by Faraz.
 4. **Estimate Portal stays open** (no login) in v1, like the current portal. Add the admin PIN gate to it later if he wants.
 5. **Week labels** are automatic: the earliest week in the DB is Week One, next is Week Two, and so on — each labelled with its Monday–Sunday range.

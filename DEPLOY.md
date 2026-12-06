@@ -39,12 +39,45 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
 2. `curl <worker-url>/api/estimate?week=2026-11-30` → grandTotal `3305`,
    jobCount `46`, 16 drivers, Ghuman first at `$485`.
 3. Open the Pages site → `/estimate` shows Week One, $3,305.
-4. `/admin`: PIN gate appears; wrong PIN is rejected; with the PIN, posting a
-   test job works and the job appears in `/driver` for that driver.
-5. `/driver`: pick a driver, Accept the test job → it appears in `/estimate`
-   under that driver. Then delete the test job from Admin.
+4. `/admin`: PIN gate appears; wrong PIN is rejected; the panel has four tabs
+   (Post Job · Drivers · Jobs · Estimate) and the Estimate tab embeds the
+   full pay summary. With the PIN, posting a test job (date + time, pickup,
+   drop-off, suburb, pay, note — no driver) works and the job appears on
+   the open board in `/driver` as "Not accepted yet".
+5. `/driver`: login with name + the personal PIN Faraz set for that driver
+   (Admin → Drivers tab), then Accept the test job → it leaves the board and
+   appears in `/estimate` under that driver, and in Admin → Jobs as
+   "Accepted by <name>" with its pay and time. Then delete the test job
+   from Admin.
 6. `/estimate`: manual Add Job works and the total updates; Owed/Paid toggle
    and Settle work.
+
+## Schema changes applied to the live D1 (Dec 2026 — already done)
+- `jobs.driver_id` is now NULLABLE (open board: a posted job has no driver
+  until someone accepts). Applied by rebuilding the table
+  (`jobs_new` → copy 46 rows → drop → rename → recreate the 3 indexes).
+  `backend/schema.sql` already has the nullable definition for fresh setups.
+- `jobs.time` added (`ALTER TABLE jobs ADD COLUMN time TEXT`, pickup time
+  `HH:MM`, NULL when not set). Also in `backend/schema.sql`.
+- `drivers.pin` added (`ALTER TABLE drivers ADD COLUMN pin TEXT` — each
+  driver's personal login PIN, plain text so Faraz can see it in the Admin
+  panel; NULL = no PIN set yet). Also in `backend/schema.sql`. The old
+  open `POST /api/drivers/register` endpoint was removed; driver login is
+  now `POST /api/drivers/login` (name + PIN). See API.md.
+- Do NOT re-run any of these migrations on the live DB — all are already
+  applied (verified: still 16 drivers, 46 jobs, $3,305 after each step).
+
+## Driver login PINs (Faraz sets them — no deploy step)
+Each driver logs in with their name + a personal PIN. Faraz sets it in the
+Admin panel, Drivers tab: every driver row has a PIN box in front of it
+showing the current PIN, with an input + Set PIN button (Clear removes it).
+A PIN can also be set when adding a driver. Faraz then gives each driver
+their name + PIN personally — the system sends no SMS or email. A driver
+with no PIN set sees "ask Faraz for your login PIN" when they try to log in.
+PINs are stored in plain text in D1 (`drivers.pin`) so Faraz can see them;
+they are only ever returned to a request carrying a valid admin PIN, and
+open reads never include them. Do NOT invent PINs for the 16 seed drivers —
+Faraz sets each one himself.
 
 ## Adding Week Two (Mon 7 – Sun 13 Dec 2026)
 When Faraz sends the next week's PDF/jobs: add the jobs the same way as the

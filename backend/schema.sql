@@ -9,13 +9,19 @@ CREATE TABLE IF NOT EXISTS drivers (
   phone TEXT NOT NULL DEFAULT '',
   vehicle TEXT NOT NULL DEFAULT '',
   notes TEXT NOT NULL DEFAULT '',
+  pin TEXT,                       -- driver's personal login PIN (plain text, so
+                                  -- Faraz can see it in the Admin panel and give
+                                  -- it to the driver; NULL = no PIN set yet, the
+                                  -- driver cannot log in). NEVER returned in open
+                                  -- reads — only to a verified admin request.
   created_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS jobs (
   id TEXT PRIMARY KEY,
-  driver_id TEXT NOT NULL REFERENCES drivers(id),
+  driver_id TEXT REFERENCES drivers(id), -- NULL = unassigned (open-board job, waiting for any driver to accept)
   date TEXT NOT NULL,              -- YYYY-MM-DD, the day the job was done
+  time TEXT,                       -- pickup time, HH:MM (24-hour), NULL when not set
   pickup TEXT NOT NULL DEFAULT '',
   dropoff TEXT NOT NULL DEFAULT '',
   suburb TEXT NOT NULL,            -- drop-off suburb (what the source sheet lists)

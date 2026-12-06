@@ -7,25 +7,46 @@ All requests/responses are JSON. Money is **dollars as a number** in the API
 Dates are `YYYY-MM-DD`. Weeks start on **Monday**; `weekStart` is that Monday.
 
 ## Auth (v1 — simple, to be hardened only if Faraz asks)
-- **Reads** (`GET`) are open — drivers need to see their jobs without a login.
+- **Reads** (`GET`) are open — drivers need to see jobs without a login.
 - **Admin writes** (`POST`/`PUT`/`DELETE` on drivers & jobs, `POST .../settle`)
   require header `X-Admin-PIN` equal to the Worker's `ADMIN_PIN` secret.
   Without it the Worker returns `401`. If `ADMIN_PIN` is not set at all,
   admin writes fail closed (`503`, "admin PIN not configured").
-- **Driver accept** (`POST /api/jobs/:id/accept`) needs no PIN in v1 — the
-  driver proves who they are by picking their own name in the Driver Portal.
-  Per-driver PINs can be added later if Faraz wants them.
+- **Driver accept** (`POST /api/jobs/:id/accept`) needs no admin PIN — the
+  driver proves who they are by logging in on the Drivers tab (name + their
+  personal PIN). The body carries `{ driverId }` of the accepting driver.
+- **Driver login** (`POST /api/drivers/login`) is open — no admin PIN. A
+  driver logs in with their **name + personal PIN**. Faraz sets a different
+  PIN for every driver in the Admin Drivers tab (a PIN box sits in front of
+  every driver row, showing the current PIN and a Set button) and gives each
+  driver their name + PIN personally. A driver with no PIN set yet cannot
+  log in — the API answers `401` "ask Faraz for your login PIN". Wrong PIN
+  is `401`; unknown name is `401`. There is no self-registration and no OTP:
+  driver creation stays admin-only.
+- **Driver PINs** are stored in plain text in D1 (column `drivers.pin`) so
+  Faraz can see each PIN in the Admin panel and hand it to that driver.
+  They only let a driver accept jobs — they cannot change pay or anything
+  else. The PIN **never appears in an open read**: `GET /api/drivers`
+  includes `pin` only when the request carries a valid `X-Admin-PIN`;
+  the login response never includes it; create/update responses include it
+  because those are admin-only calls.
 - The frontend keeps the admin PIN only in `sessionStorage`, never in code.
+  The driver login is kept in `localStorage` so a driver stays logged in on
+  their own phone. The login PIN itself is never stored in the browser.
 
 ## Types
 ```ts
-type Driver = { id: string; name: string; phone: string; vehicle: string; notes: string; createdAt: string };
-type JobStatus = "posted" | "accepted";          // posted = waiting for driver; accepted = driver accepted (or manual/seed entry)
+type Driver = { id: string; name: string; phone: string; vehicle: string; notes: string; createdAt: string; pin?: string | null };
+// `pin` appears ONLY in admin responses (GET /api/drivers with a valid
+// X-Admin-PIN, and the admin create/update responses). Open reads never
+// include it. `pin: null` = no PIN set yet, the driver cannot log in.
+type JobStatus = "posted" | "accepted";          // posted = open board (no driver yet); accepted = a driver accepted it
 type PaymentStatus = "owed" | "paid";
 type JobSource = "admin" | "manual" | "seed";
 type Job = {
-  id: string; driverId: string; driverName: string;
+  id: string; driverId: string | null; driverName: string | null; // null = unassigned, not accepted yet
   date: string;            // YYYY-MM-DD
+  time: string | null;     // pickup time, "HH:MM" (24-hour), null when not set
   pickup: string; dropoff: string; suburb: string; details: string;
   pay: number;             // dollars
   status: JobStatus; paymentStatus: PaymentStatus; source: JobSource;
@@ -42,14 +63,15 @@ type Week = { weekStart: string; weekEnd: string; label: string; jobCount: numbe
 |---|---|---|---|
 | GET | `/api/health` | — | `{ ok: true, db: "d1", time }` |
 | GET | `/api/drivers` | — | `{ drivers: Driver[] }` (creation order) |
-| POST | `/api/drivers` | PIN | `{ name, phone?, vehicle?, notes? }` → `201 { driver }`. `name` required. |
-| PUT | `/api/drivers/:id` | PIN | `{ name?, phone?, vehicle?, notes? }` → `{ driver }` |
+| POST | `/api/drivers` | PIN | `{ name, phone?, vehicle?, notes?, pin? }` → `201 { driver }`. `name` required. `pin` (optional) sets the driver's personal login PIN. |
+| POST | `/api/drivers/login` | — | Driver login: `{ name, pin }` → `{ driver }`. Name is matched trimmed, case-insensitive. `401` if the name is unknown, the PIN is wrong, or no PIN is set yet ("ask Faraz for your login PIN"). |
+| PUT | `/api/drivers/:id` | PIN | `{ name?, phone?, vehicle?, notes?, pin? }` → `{ driver }`. `pin`: absent = keep the current PIN; non-empty string = set/change it; empty string = clear it. |
 | DELETE | `/api/drivers/:id` | PIN | `400` if the driver still has jobs; else `{ ok: true }` |
-| GET | `/api/jobs?week=&status=&driverId=` | — | `{ jobs: Job[] }` sorted by date, then created order. `week` = weekStart. `status` = `posted` \| `accepted`. |
-| POST | `/api/jobs` | PIN | `{ driverId, date, pickup?, dropoff?, suburb, details?, pay, status?, source? }` → `201 { job }`. `suburb` + `pay` required, `pay >= 0`. Default `status` is `"posted"` (Admin post). Estimate manual-add sends `status: "accepted", source: "manual"` (a manual entry is already-done work). `weekStart` is derived from `date`. |
-| PUT | `/api/jobs/:id` | PIN | Edit any field except `id` → `{ job }` |
+| GET | `/api/jobs?week=&status=&driverId=` | — | `{ jobs: Job[] }` sorted by date, then created order. `week` = weekStart. `status` = `posted` \| `accepted`. `posted` = the open board (all unassigned jobs). |
+| POST | `/api/jobs` | PIN | `{ driverId?, date, time?, pickup?, dropoff?, suburb, details?, pay, status?, source? }` → `201 { job }`. `driverId` is optional — absent/null = unassigned open-board job. `suburb` + `pay` required, `pay >= 0`. `time` is `"HH:MM"` when set. An `accepted` job MUST have a driver (`400` otherwise). Default `status` is `"posted"` (Admin post). Estimate manual-add sends `status: "accepted", source: "manual"` (a manual entry is already-done work). `weekStart` is derived from `date`. |
+| PUT | `/api/jobs/:id` | PIN | Edit any field except `id` → `{ job }`. `driverId: null` unassigns the job (only while it is still `posted` — an `accepted` job needs a driver). |
 | DELETE | `/api/jobs/:id` | PIN | `{ ok: true }` (UI asks "delete?" first) |
-| POST | `/api/jobs/:id/accept` | — | `posted` → `accepted` (sets `acceptedAt`). `409` if already accepted. → `{ job }` |
+| POST | `/api/jobs/:id/accept` | — | `{ driverId }` (required, must be an existing driver) → `posted` becomes `accepted` under that driver's name (sets `driver_id`, `acceptedAt`). `400` if `driverId` is missing/unknown, `409` if already accepted. → `{ job }` |
 | POST | `/api/jobs/:id/payment` | PIN | `{ paymentStatus: "owed" \| "paid" }` → `{ job }` |
 | POST | `/api/drivers/:id/settle` | PIN | Marks all that driver's `accepted` + `owed` jobs `paid` (sets `settledAt`). → `{ driverId, settledCount, settledTotal }` |
 | GET | `/api/weeks` | — | `{ weeks: Week[] }` chronological. Weeks come from jobs in the DB. |
@@ -61,14 +83,21 @@ type Week = { weekStart: string; weekEnd: string; label: string; jobCount: numbe
 `404` (unknown id), `409` (already accepted), `503` (admin PIN not configured).
 
 ## Flow (the whole point of the shared DB)
-1. Admin posts a job (`POST /api/jobs`, status `posted`) → it appears in the
-   Driver Portal for that driver.
-2. Driver taps **Accept** (`POST /api/jobs/:id/accept`) → status `accepted`.
+1. Admin posts a job (`POST /api/jobs`, status `posted`, no driver) → it
+   appears on the **open board** in the Driver Portal for every driver.
+2. A driver logs in on the Drivers tab (name + the personal PIN Faraz gave
+   them — `POST /api/drivers/login`) and taps **Accept**
+   (`POST /api/jobs/:id/accept` with their `driverId`) → the job leaves the
+   board and is saved under that driver's name (`status: "accepted"`,
+   `driver_id` set).
 3. The job now appears in the Estimate Portal under that driver's name with
-   its pay (the Estimate view reads only `accepted` jobs).
+   its pay, date and time — and in the Admin panel's Jobs tab as
+   "Accepted by <name>" (open jobs show "Not accepted yet"). The Estimate
+   view reads only `accepted` jobs, and it is also embedded in the Admin
+   panel (Estimate tab) — same data, one panel for Faraz.
 4. Faraz can also add jobs directly in Estimate (`POST /api/jobs` with
-   `status: "accepted", source: "manual"`); those never pass through the
-   Driver Portal. Seed jobs load the same way (`source: "seed"`).
+   `status: "accepted", source: "manual"` and a driver); those never pass
+   through the Driver Portal. Seed jobs load the same way (`source: "seed"`).
 
 ## Frontend notes
 - `VITE_API_URL` is the only backend setting. No Google Maps anywhere.
@@ -76,3 +105,23 @@ type Week = { weekStart: string; weekEnd: string; label: string; jobCount: numbe
   still allowed (a suburb need not come from the suggestion list).
 - Money is displayed as `$65`, `$3,305` — never with cents for whole dollars.
 - The `$0` job (Tahir, Kingsgrove) is real and must render as `$0`, not hidden.
+- The Admin post form has no driver field — just date, time, pickup,
+  drop-off, suburb, pay and "Additional note". The Admin panel is tabbed
+  (Post Job · Drivers · Jobs · Estimate) and the Estimate view is embedded
+  there; `/estimate` still works on its own.
+- Every job list shows who accepted it ("Accepted by <name>") or
+  "Not accepted yet" on open jobs, and the pickup time where set.
+- The Drivers tab starts with a small login (name + personal PIN — Faraz
+  sets each PIN in the Admin Drivers tab and gives it to the driver
+  personally). Accept uses the logged-in driver. Black & gold throughout;
+  Admin and Drivers look distinct but in the same family. Mobile-first at
+  375px: tab row scrolls, tables scroll inside their card, Accept buttons
+  are 48px tall.
+- The home page (`/`) is a clean landing: just two big options, Admin and
+  Driver. Driver goes to the driver login; Admin goes to the admin panel
+  (ADMIN_PIN gate). `/estimate` still works on its own.
+- In the Admin Drivers tab, every driver row has a PIN box in front of it:
+  the current login PIN is shown next to the driver, with an input and a
+  Set PIN button to set or change it (Clear removes it). That box is the
+  only place driver PINs are managed — Faraz sends each driver their name +
+  PIN himself, personally; the system sends no SMS or email.
