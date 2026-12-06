@@ -664,7 +664,7 @@ label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; c
   flex-direction: column;
   gap: 0.75rem;
   padding: calc(0.75rem + env(safe-area-inset-top)) 1rem calc(0.75rem + env(safe-area-inset-bottom));
-  background: rgba(12, 9, 6, 0.92);
+  background: rgba(12, 9, 6, 0.97);
   backdrop-filter: blur(22px) saturate(1.25);
   -webkit-backdrop-filter: blur(22px) saturate(1.25);
   animation: view-in 0.25s ease-out;
