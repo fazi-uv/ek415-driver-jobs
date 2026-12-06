@@ -9,7 +9,7 @@ compatibility_date = "2026-12-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "ek415-driver-jobs"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "a4e63958-b51e-4df5-92f9-b002f42a2d28"
 
 # ADMIN_PIN is a secret, never written here. Set it with:
 #   wrangler secret put ADMIN_PIN
