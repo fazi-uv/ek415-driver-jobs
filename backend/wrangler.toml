@@ -1,0 +1,16 @@
+name = "ek415-driver-jobs-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# D1 = the ONE shared database for the Admin, Driver and Estimate portals.
+# Create it first (needs Faraz's browser / Cloudflare dashboard, see DEPLOY.md):
+#   wrangler d1 create ek415-driver-jobs
+# then paste the returned database_id below, replacing the placeholder.
+[[d1_databases]]
+binding = "DB"
+database_name = "ek415-driver-jobs"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+# ADMIN_PIN is a secret, never written here. Set it with:
+#   wrangler secret put ADMIN_PIN
+# (Faraz picks the PIN; see DEPLOY.md. Without it, admin writes fail closed.)
