@@ -127,6 +127,42 @@ check('settle Ghuman', [r.data.settledCount, r.data.settledTotal], [8, 575]); //
 r = await call('GET', '/api/estimate?week=2026-11-30');
 check('Ghuman owed 0 after settle', r.data.drivers.find((d) => d.name === 'Ghuman').owed, 0);
 
+// Idempotency: the same clientKey twice -> one job (201 then 200, same id).
+// A retry after a network failure can never double-post a job.
+r = await call('POST', '/api/jobs', { date: '2026-12-07', suburb: 'Idem', pay: 55, clientKey: 'test-key-001' }, { 'X-Admin-PIN': 'test-pin-123' });
+check('post with clientKey -> 201', r.status, 201);
+const idemId = r.data.job.id;
+r = await call('POST', '/api/jobs', { date: '2026-12-07', suburb: 'Idem', pay: 55, clientKey: 'test-key-001' }, { 'X-Admin-PIN': 'test-pin-123' });
+check('same clientKey again -> 200 same job', [r.status, r.data.job.id], [200, idemId]);
+r = await call('GET', '/api/jobs?week=2026-12-07&status=posted');
+check('idempotency: still one Idem job', r.data.jobs.filter((j) => j.suburb === 'Idem').length, 1);
+r = await call('POST', '/api/jobs', { date: '2026-12-07', suburb: 'Idem2', pay: 60, clientKey: 'test-key-002' }, { 'X-Admin-PIN': 'test-pin-123' });
+check('different clientKey -> 201 new job', [r.status, r.data.job.id === idemId], [201, false]);
+const idem2Id = r.data.job.id;
+
+// Fulfillment: only accepted jobs can be marked; it never changes totals.
+r = await call('POST', `/api/jobs/${idemId}/fulfill`, { fulfilled: true }, { 'X-Admin-PIN': 'test-pin-123' });
+check('fulfill posted job -> 400', r.status, 400);
+r = await call('POST', `/api/jobs/${jobId}/fulfill`, { fulfilled: true });
+check('fulfill without PIN -> 401', r.status, 401);
+r = await call('POST', `/api/jobs/${jobId}/fulfill`, { fulfilled: true }, { 'X-Admin-PIN': 'wrong' });
+check('fulfill with wrong PIN -> 401', r.status, 401);
+r = await call('GET', '/api/estimate?week=2026-12-07');
+const totalBeforeFulfill = r.data.grandTotal;
+r = await call('POST', `/api/jobs/${jobId}/fulfill`, { fulfilled: true }, { 'X-Admin-PIN': 'test-pin-123' });
+check('fulfill accepted job -> 200 fulfilled', [r.status, r.data.job.fulfilled], [200, true]);
+r = await call('GET', '/api/jobs?week=2026-12-07&status=accepted&driverId=ghuman');
+check('jobOut carries fulfilled', r.data.jobs.find((j) => j.id === jobId).fulfilled, true);
+r = await call('GET', '/api/estimate?week=2026-12-07');
+check('fulfill does not change totals', r.data.grandTotal, totalBeforeFulfill);
+r = await call('POST', `/api/jobs/${jobId}/fulfill`, { fulfilled: false }, { 'X-Admin-PIN': 'test-pin-123' });
+check('un-fulfill -> 200 not fulfilled', [r.status, r.data.job.fulfilled], [200, false]);
+// Cleanup the idempotency test jobs.
+r = await call('DELETE', `/api/jobs/${idemId}`, undefined, { 'X-Admin-PIN': 'test-pin-123' });
+check('delete idem job', r.status, 200);
+r = await call('DELETE', `/api/jobs/${idem2Id}`, undefined, { 'X-Admin-PIN': 'test-pin-123' });
+check('delete idem2 job', r.status, 200);
+
 // Validation + delete
 r = await call('POST', '/api/jobs', { date: '2026-12-07', suburb: 'X', pay: -5 }, { 'X-Admin-PIN': 'test-pin-123' });
 check('negative pay -> 400', r.status, 400);

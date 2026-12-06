@@ -55,6 +55,10 @@ type Job = {
   pickup: string; dropoff: string; suburb: string; details: string;
   pay: number;             // dollars
   status: JobStatus; paymentStatus: PaymentStatus; source: JobSource;
+  fulfilled: boolean;      // admin marks an ACCEPTED job done (default
+                           // false = "Job not fulfilled"). A done/not-done
+                           // marker only — it NEVER changes pay, owed/paid,
+                           // or estimate totals.
   weekStart: string;       // Monday of `date`
   createdAt: string; acceptedAt: string | null; settledAt: string | null;
 };
@@ -73,11 +77,12 @@ type Week = { weekStart: string; weekEnd: string; label: string; jobCount: numbe
 | PUT | `/api/drivers/:id` | PIN | `{ name?, phone?, vehicle?, notes?, pin? }` → `{ driver }`. `pin`: absent = keep the current PIN; non-empty string = set/change it; empty string = clear it. |
 | DELETE | `/api/drivers/:id` | PIN | `400` if the driver still has jobs; else `{ ok: true }` |
 | GET | `/api/jobs?week=&status=&driverId=` | — | `{ jobs: Job[] }` sorted by date, then created order. `week` = weekStart. `status` = `posted` \| `accepted`. `posted` = the open board (all unassigned jobs). |
-| POST | `/api/jobs` | PIN | `{ driverId?, date, time?, pickup?, dropoff?, suburb, details?, pay, status?, source? }` → `201 { job }`. `driverId` is optional — absent/null = unassigned open-board job. `suburb` + `pay` required, `pay >= 0`. `time` is `"HH:MM"` when set. An `accepted` job MUST have a driver (`400` otherwise). Default `status` is `"posted"` (Admin post). Estimate manual-add sends `status: "accepted", source: "manual"` (a manual entry is already-done work). `weekStart` is derived from `date`. |
+| POST | `/api/jobs` | PIN | `{ driverId?, date, time?, pickup?, dropoff?, suburb, details?, pay, status?, source?, clientKey? }` → `201 { job }`. `driverId` is optional — absent/null = unassigned open-board job. `suburb` + `pay` required, `pay >= 0`. `time` is `"HH:MM"` when set. An `accepted` job MUST have a driver (`400` otherwise). Default `status` is `"posted"` (Admin post). Estimate manual-add sends `status: "accepted", source: "manual"` (a manual entry is already-done work). `weekStart` is derived from `date`. `clientKey` is the idempotency key (a UUID the frontend generates per form submission): a second POST with the same key returns the existing job with `200` instead of inserting again, so a network retry can never double-post a job. |
 | PUT | `/api/jobs/:id` | PIN | Edit any field except `id` → `{ job }`. `driverId: null` unassigns the job (only while it is still `posted` — an `accepted` job needs a driver). |
 | DELETE | `/api/jobs/:id` | PIN | `{ ok: true }` (UI asks "delete?" first) |
 | POST | `/api/jobs/:id/accept` | — | `{ driverId }` (required, must be an existing driver) → `posted` becomes `accepted` under that driver's name (sets `driver_id`, `acceptedAt`). `400` if `driverId` is missing/unknown, `409` if already accepted. → `{ job }` |
 | POST | `/api/jobs/:id/payment` | PIN | `{ paymentStatus: "owed" \| "paid" }` → `{ job }` |
+| POST | `/api/jobs/:id/fulfill` | PIN | `{ fulfilled: true \| false }` → `{ job }`. Marks an ACCEPTED job fulfilled / not fulfilled (admin only). `400` if the job is still `posted` (only accepted jobs can be marked). Fulfillment is a done/not-done marker only — it never changes pay, owed/paid, or estimate totals. The driver's My Jobs view shows a "Fulfilled" badge or a persistent "Job not fulfilled" badge on every accepted job. |
 | POST | `/api/drivers/:id/settle` | PIN | Marks all that driver's `accepted` + `owed` jobs `paid` (sets `settledAt`). → `{ driverId, settledCount, settledTotal }` |
 | GET | `/api/weeks` | — | `{ weeks: Week[] }` chronological. Weeks come from jobs in the DB. |
 | GET | `/api/estimate?week=` | — | `{ weekStart, weekEnd, label, grandTotal, jobCount, dailyTotals: [{ date, jobs, total }], drivers: [{ driverId, name, suburb, jobs: Job[], total, owed, paid }] }`. Only `accepted` jobs. Drivers sorted by `total` desc. `suburb` = the driver's most recent job suburb (may be empty). `week` optional — defaults to the latest week. The Estimate view is embedded in the Admin panel (Estimate tab) — there is NO standalone `/estimate` route. |
@@ -114,13 +119,32 @@ type Week = { weekStart: string; weekEnd: string; label: string; jobCount: numbe
    opens (which marks the driver's messages read — their status flips from
    "Sent" to "View" in the driver's chat), and replies (`POST
    /api/messages` with the admin PIN, sender `admin`). Both sides see the
-   full conversation; a driver only ever sees their own thread. The chat
-   views poll (driver every 10s, admin thread every 10s, threads list every
-   15s) so new messages appear without reloading. While the admin panel is
-   open, a new driver message also plays a short two-tone "tun" ding
-   (Web Audio, no audio file) — only when the unread count rises, never on
-   every poll; a Sound On/Off toggle sits in the admin header (remembered
-   on the device). Sound needs a first tap on the page first (browser rule).
+   full conversation; a driver only ever sees their own thread. While the
+   admin panel is open, a new driver message also plays a short two-tone
+   "tun" ding (Web Audio, no audio file) — only when the unread count
+   rises, never on every poll; a Sound On/Off toggle sits in the admin
+   header (remembered on the device). Sound needs a first tap on the page
+   first (browser rule).
+6. Silent auto-refresh (both views): jobs, weeks, estimate and threads poll
+   every 10–15s in the background. The refresh is SILENT — no loading
+   spinner or "Loading…" flash on a poll, no flicker, no scroll jump: the
+   frontend only updates state when the fetched data actually changed
+   (compare before setting state), and a failed poll just tries again next
+   cycle. New messages still stand out — the notification badge and the
+   "tun" sound keep working. After the admin posts a job, the Admin Jobs
+   view switches to that job's week so the new job is visible at once.
+   A failed `createJob` POST (network error only, never a 4xx) retries
+   ONCE after ~2s, with the `clientKey` idempotency key so the retry can
+   never double-post.
+7. Fulfillment: every ACCEPTED job has a fulfillment status, default "Not
+   fulfilled". In the Admin Jobs tab each accepted job shows two options
+   next to the driver who accepted it — "Job not fulfilled" and "Job
+   fulfilled" — and the admin taps one to set it (the current one is
+   highlighted). The driver sees it too: in My Jobs every accepted job
+   carries a persistent "Job not fulfilled" badge until the admin marks it,
+   then it switches to "Fulfilled" — the silent refresh carries the change
+   to the driver's screen without reloading. Fulfillment never changes pay,
+   owed/paid, or estimate totals.
 
 ## Frontend notes
 - `VITE_API_URL` is the only backend setting. No Google Maps anywhere.
@@ -157,3 +181,33 @@ type Week = { weekStart: string; weekEnd: string; label: string; jobCount: numbe
   two-way chat and reply. The driver's own messages show "Sent" until
   Faraz opens the thread, then "View" (read receipt, from the messages
   table's read flag).
+- Role separation (strict): there is NO Admin/Drivers switcher on a portal
+  page. A logged-in driver sees no Admin option anywhere — not even on the
+  landing page (a logged-in driver opening `/` is sent straight to
+  `/driver`). Each portal has a PROFILE icon in the top corner instead: it
+  opens a slide-in side menu with that role's own options only. Driver
+  menu: their name, My Jobs, Contact Us, Log out (clears the driver login
+  and returns to the driver login screen). Admin menu: Lock / Log out
+  (clears the admin PIN from sessionStorage and returns to the PIN gate).
+  The driver menu never contains anything admin-related.
+- Driver Contact Us opens FULL SCREEN, above the bottom menu bar, with its
+  own header and a Back button; the page behind is scroll-locked while it
+  is open. The chat input stays pinned at the bottom of the screen.
+- Mobile forms are equal and even: every field the same width (full width,
+  single column) and the same 48px height, consistent spacing, labels
+  aligned the same way — Post Job form, add-driver form, driver login,
+  admin PIN gate, chat input, PIN boxes. Checked at 375px.
+- The mobile bottom menu bar is completely STUCK: fixed to the bottom with
+  a compositor layer, it never moves, shifts, bounces or scrolls away, and
+  its items are evenly spaced, centred, same size, labels on one line; the
+  unread badge is absolutely positioned so it never reflows the bar.
+  Content has bottom padding (including the safe area) so the bar never
+  covers buttons or text.
+- Premium glass, luxury-smooth design (mobile first, both views): frosted
+  translucent glass surfaces with soft blur, subtle light borders, gentle
+  shadows, gold accents on the dark black-and-gold theme — cards, panels,
+  forms, bottom bar, side menu, chat, buttons, badges. Text stays crisp
+  and high-contrast on the glass. Tabs and views change with a gentle
+  fade/slide; new data arriving never jumps or flickers. The viewport meta
+  carries `interactive-widget=resizes-content` so the keyboard on Android
+  keeps fixed bars glued to the bottom.

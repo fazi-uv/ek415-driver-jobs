@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, getDriverLogin, setDriverLogin } from '../api.js'
-import { fmtMoney, fmtDateTime, fmtDay, fmtWeekRange, groupByDay, sumPay } from '../lib.js'
+import { fmtMoney, fmtDateTime, fmtDay, fmtWeekRange, groupByDay, sameJSON, sumPay } from '../lib.js'
 import { WeekPicker } from './Admin.jsx'
 
 // /driver — Drivers Job Portal (drivers only).
@@ -46,6 +46,26 @@ export default function DriverPage() {
 
   const driverId = login?.id || ''
 
+  // The profile side menu (in the app header) talks to this page through
+  // events: 'ek415:driver-view' switches sections (My Jobs / Contact Us),
+  // 'ek415:driver-login-change' keeps the login state in sync when the
+  // driver logs out from the menu.
+  useEffect(() => {
+    const syncLogin = () => setLogin(getDriverLogin())
+    const onView = (e) => {
+      if (e.detail === 'board' || e.detail === 'mine' || e.detail === 'contact') {
+        setView(e.detail)
+        window.scrollTo(0, 0)
+      }
+    }
+    window.addEventListener('ek415:driver-login-change', syncLogin)
+    window.addEventListener('ek415:driver-view', onView)
+    return () => {
+      window.removeEventListener('ek415:driver-login-change', syncLogin)
+      window.removeEventListener('ek415:driver-view', onView)
+    }
+  }, [])
+
   useEffect(() => {
     let cancelled = false
     Promise.all([api.listDrivers(), api.listWeeks()])
@@ -67,8 +87,20 @@ export default function DriverPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Open board loads for the week whether or not a driver is logged in;
-  // the driver's own accepted jobs load once they log in.
+  // Open board + my jobs + weeks, silently refreshed every 15s: a job
+  // Faraz just posted appears on its own, and an accept or a fulfillment
+  // change he made shows up without reloading. No loading flash on polls
+  // (the "Loading jobs…" line only ever shows on the very first load), no
+  // flicker: state only updates when the fetched data actually changed,
+  // and a failed poll is silent — it just tries again next cycle. If a
+  // brand-new week appears while the driver is on the newest one, the
+  // board follows it so the new jobs are visible at once.
+  const boardLoadedOnceRef = useRef(false)
+  const weeksRef = useRef([])
+  useEffect(() => {
+    weeksRef.current = weeks
+  }, [weeks])
+
   useEffect(() => {
     if (!week) {
       setPosted([])
@@ -76,20 +108,41 @@ export default function DriverPage() {
       return
     }
     let cancelled = false
-    setLoading(true)
-    Promise.all([
-      api.listJobs({ week, status: 'posted' }),
-      driverId ? api.listJobs({ week, status: 'accepted', driverId }) : Promise.resolve([]),
-    ])
-      .then(([p, a]) => {
+    async function load(first) {
+      try {
+        const [p, a, ws] = await Promise.all([
+          api.listJobs({ week, status: 'posted' }),
+          driverId ? api.listJobs({ week, status: 'accepted', driverId }) : Promise.resolve([]),
+          api.listWeeks(),
+        ])
         if (cancelled) return
-        setPosted(p)
-        setAccepted(a)
-      })
-      .catch((err) => !cancelled && setError(err.message))
-      .finally(() => !cancelled && setLoading(false))
+        setPosted((prev) => (sameJSON(prev, p) ? prev : p))
+        setAccepted((prev) => (sameJSON(prev, a) ? prev : a))
+        const prevWeeks = weeksRef.current
+        weeksRef.current = ws
+        setWeeks((prev) => (sameJSON(prev, ws) ? prev : ws))
+        const prevLatest = prevWeeks[prevWeeks.length - 1]?.weekStart
+        const nextLatest = ws[ws.length - 1]?.weekStart
+        if (prevLatest && nextLatest && nextLatest !== prevLatest && week === prevLatest) {
+          setWeek(nextLatest)
+        }
+      } catch {
+        // Silent: a failed background poll just tries again next cycle.
+      } finally {
+        if (!cancelled && first) setLoading(false)
+      }
+    }
+    if (!boardLoadedOnceRef.current) {
+      boardLoadedOnceRef.current = true
+      setLoading(true)
+      load(true)
+    } else {
+      load(false)
+    }
+    const timer = setInterval(() => load(false), 15000)
     return () => {
       cancelled = true
+      clearInterval(timer)
     }
   }, [driverId, week])
 
@@ -104,6 +157,7 @@ export default function DriverPage() {
       const driver = await api.loginDriver(loginName.trim(), loginPin.trim())
       setDriverLogin(driver)
       setLogin({ id: driver.id, name: driver.name, phone: driver.phone || '' })
+      window.dispatchEvent(new Event('ek415:driver-login-change'))
       setLoginName('')
       setLoginPin('')
       setNotice(`Welcome, ${driver.name} — pick any open job below and accept it.`)
@@ -119,6 +173,7 @@ export default function DriverPage() {
     setLogin(null)
     setAccepted([])
     setNotice('')
+    window.dispatchEvent(new Event('ek415:driver-login-change'))
   }
 
   async function accept(job) {
@@ -140,6 +195,17 @@ export default function DriverPage() {
       setAcceptingId(null)
     }
   }
+
+  // The full-screen chat sits above everything (including the bottom
+  // bar), so lock the page behind it while it is open.
+  useEffect(() => {
+    if (view !== 'contact') return undefined
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = prev
+    }
+  }, [view])
 
   // Contact Us chat: load the driver's own thread when the tab opens and
   // refresh it every 10 seconds while it stays open, so Faraz's replies
@@ -168,7 +234,7 @@ export default function DriverPage() {
     timer = setInterval(() => {
       api
         .getThread(driverId)
-        .then((ms) => !cancelled && setThread(ms))
+        .then((ms) => !cancelled && setThread((prev) => (sameJSON(prev, ms) ? prev : ms)))
         .catch(() => {})
     }, 10000)
     return () => {
@@ -364,6 +430,7 @@ export default function DriverPage() {
                         <th>Time</th>
                         <th>Pay</th>
                         <th>Payment</th>
+                        <th>Fulfilled</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -379,6 +446,18 @@ export default function DriverPage() {
                           <td className="money">{fmtMoney(job.pay)}</td>
                           <td>
                             <span className={`badge ${job.paymentStatus}`}>{job.paymentStatus}</span>
+                          </td>
+                          <td>
+                            {/* Fulfillment — always one of the two states,
+                                never blank. "Job not fulfilled" stays
+                                visible until Faraz marks it fulfilled in
+                                the Admin panel; the silent refresh flips
+                                it to "Fulfilled" on its own. */}
+                            {job.fulfilled ? (
+                              <span className="badge fulfilled">Fulfilled</span>
+                            ) : (
+                              <span className="badge not-fulfilled">Job not fulfilled</span>
+                            )}
                           </td>
                         </tr>
                       ))}
@@ -398,19 +477,32 @@ export default function DriverPage() {
       )}
 
       {view === 'contact' && (
-        <div className="card chat-card">
-          <h3>Contact Us</h3>
+        <div className="chat-fullscreen">
+          <div className="chat-fullscreen-head">
+            <button type="button" className="btn btn-ghost btn-small" onClick={() => setView('board')}>
+              ← Back
+            </button>
+            <div className="chat-fullscreen-title">
+              <strong>Contact Us</strong>
+              <span className="muted small">Faraz · EK415</span>
+            </div>
+          </div>
           {!login ? (
-            <p className="muted">Log in above to chat with Faraz.</p>
+            <div className="chat-fullscreen-empty">
+              <p className="muted">Log in with your name + PIN to chat with Faraz.</p>
+              <button type="button" className="btn btn-gold" onClick={() => setView('board')}>
+                Go to log in
+              </button>
+            </div>
           ) : (
             <>
-              <p className="muted small">Your conversation with Faraz — only you and Faraz see it.</p>
+              <p className="muted small chat-fullscreen-note">Your conversation with Faraz — only you and Faraz see it.</p>
               {threadLoading && thread.length === 0 ? (
                 <p className="muted">Loading conversation…</p>
               ) : thread.length === 0 ? (
                 <p className="muted">No messages yet — say hello below.</p>
               ) : (
-                <ul className="chat-list">
+                <ul className="chat-list chat-fullscreen-list">
                   {thread.map((m) => (
                     <li key={m.id} className={m.senderRole === 'driver' ? 'chat-msg me' : 'chat-msg them'}>
                       <span className="chat-who">{m.senderRole === 'driver' ? 'You' : 'Faraz'}</span>

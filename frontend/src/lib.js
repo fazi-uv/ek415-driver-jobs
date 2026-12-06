@@ -85,3 +85,13 @@ export function groupByDay(jobs) {
 export function sumPay(jobs) {
   return jobs.reduce((s, j) => s + (Number(j.pay) || 0), 0)
 }
+
+/** JSON-equality check for silent background polls: a poll only updates
+    React state when the fetched data actually changed. Returning the
+    previous state object from a setter tells React nothing changed, so
+    there is no re-render — no flicker, no scroll jump, no list reset
+    while someone is looking at it. Payloads here are small (a week of
+    jobs, a thread of messages), so stringify is cheap. */
+export function sameJSON(a, b) {
+  return JSON.stringify(a) === JSON.stringify(b)
+}

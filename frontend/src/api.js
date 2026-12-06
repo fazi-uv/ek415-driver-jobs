@@ -36,14 +36,42 @@ export function setDriverLogin(driver) {
   else localStorage.removeItem(DRIVER_KEY)
 }
 
-async function request(path, { method = 'GET', body, pin = false } = {}) {
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+// One UUID per form submission — the idempotency key that makes a retried
+// createJob safe (the server returns the already-created job instead of
+// inserting a duplicate).
+function newClientKey() {
+  try {
+    if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID()
+  } catch {
+    // Fall through to the fallback below.
+  }
+  return `ck-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+// `retry: true` = if fetch itself throws (a network error — no response
+// at all, e.g. a transient connection reset), try ONCE more after ~2s.
+// Never retry on an HTTP error response: a 4xx/5xx IS an answer, not a
+// dropped connection, so validation/auth errors surface immediately.
+// Retries are only enabled where they are safe: idempotent GET reads, and
+// createJob (protected by its clientKey). Other writes never retry.
+async function request(path, { method = 'GET', body, pin = false, retry = false } = {}) {
   const headers = { 'Content-Type': 'application/json' }
   if (pin) headers['X-Admin-PIN'] = getPin()
-  const res = await fetch(`${BASE}${path}`, {
+  const init = {
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
-  })
+  }
+  let res
+  try {
+    res = await fetch(`${BASE}${path}`, init)
+  } catch (err) {
+    if (!retry) throw err
+    await sleep(2000)
+    res = await fetch(`${BASE}${path}`, init)
+  }
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
     const err = new Error(data.error || `Request failed (${res.status})`)
@@ -55,36 +83,48 @@ async function request(path, { method = 'GET', body, pin = false } = {}) {
 
 // --- Reads (open) ---
 export const api = {
-  health: () => request('/api/health'),
+  health: () => request('/api/health', { retry: true }),
   // listDrivers(admin=true) sends the admin PIN, so the response includes
   // each driver's login PIN — admin panel only. Open reads never see a PIN.
   listDrivers: (admin = false) =>
-    request('/api/drivers', admin ? { pin: true } : {}).then((d) => d.drivers),
+    request('/api/drivers', { pin: !!admin, retry: true }).then((d) => d.drivers),
   listJobs: (params = {}) => {
     const q = new URLSearchParams()
     if (params.week) q.set('week', params.week)
     if (params.status) q.set('status', params.status)
     if (params.driverId) q.set('driverId', params.driverId)
     const s = q.toString()
-    return request(`/api/jobs${s ? `?${s}` : ''}`).then((d) => d.jobs)
+    return request(`/api/jobs${s ? `?${s}` : ''}`, { retry: true }).then((d) => d.jobs)
   },
-  listWeeks: () => request('/api/weeks').then((d) => d.weeks),
+  listWeeks: () => request('/api/weeks', { retry: true }).then((d) => d.weeks),
   estimate: (week) =>
-    request(`/api/estimate${week ? `?week=${encodeURIComponent(week)}` : ''}`),
+    request(`/api/estimate${week ? `?week=${encodeURIComponent(week)}` : ''}`, { retry: true }),
   suburbs: (q) =>
-    request(`/api/suburbs?q=${encodeURIComponent(q)}`).then((d) => d.suggestions),
+    request(`/api/suburbs?q=${encodeURIComponent(q)}`, { retry: true }).then((d) => d.suggestions),
 
   // --- Admin writes (X-Admin-PIN) ---
   createDriver: (driver) => request('/api/drivers', { method: 'POST', body: driver, pin: true }).then((d) => d.driver),
   updateDriver: (id, patch) => request(`/api/drivers/${id}`, { method: 'PUT', body: patch, pin: true }).then((d) => d.driver),
   deleteDriver: (id) => request(`/api/drivers/${id}`, { method: 'DELETE', pin: true }),
 
-  createJob: (job) => request('/api/jobs', { method: 'POST', body: job, pin: true }).then((d) => d.job),
+  // A fresh clientKey per call (one per form row): if this POST is retried
+  // after a dropped connection, the server recognises the key and returns
+  // the job it already created instead of making a second one.
+  createJob: (job) =>
+    request('/api/jobs', {
+      method: 'POST',
+      body: { ...job, clientKey: job.clientKey || newClientKey() },
+      pin: true,
+      retry: true,
+    }).then((d) => d.job),
   updateJob: (id, patch) => request(`/api/jobs/${id}`, { method: 'PUT', body: patch, pin: true }).then((d) => d.job),
   deleteJob: (id) => request(`/api/jobs/${id}`, { method: 'DELETE', pin: true }),
 
   setPayment: (id, paymentStatus) =>
     request(`/api/jobs/${id}/payment`, { method: 'POST', body: { paymentStatus }, pin: true }).then((d) => d.job),
+  // Job fulfillment (admin only): mark an accepted job fulfilled or not.
+  setFulfilled: (id, fulfilled) =>
+    request(`/api/jobs/${id}/fulfill`, { method: 'POST', body: { fulfilled }, pin: true }).then((d) => d.job),
   settleDriver: (driverId) =>
     request(`/api/drivers/${driverId}/settle`, { method: 'POST', body: {}, pin: true }),
 
@@ -106,8 +146,8 @@ export const api = {
   sendAdminReply: (driverId, body) =>
     request('/api/messages', { method: 'POST', body: { driverId, body }, pin: true }).then((d) => d.message),
   getThread: (driverId, admin = false) =>
-    request(`/api/messages?driverId=${encodeURIComponent(driverId)}`, admin ? { pin: true } : {}).then((d) => d.messages),
-  listThreads: () => request('/api/messages', { pin: true }),
+    request(`/api/messages?driverId=${encodeURIComponent(driverId)}`, { pin: !!admin, retry: true }).then((d) => d.messages),
+  listThreads: () => request('/api/messages', { pin: true, retry: true }),
   markThreadRead: (driverId, admin = false) =>
     request(`/api/messages/${driverId}/read`, { method: 'POST', body: {}, ...(admin ? { pin: true } : {}) }),
 }

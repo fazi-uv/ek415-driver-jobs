@@ -37,28 +37,54 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
 ## Post-deploy checklist (run before telling Faraz it is live)
 1. `curl <worker-url>/api/health` → `{ "ok": true, "db": "d1", ... }`.
 2. `curl <worker-url>/api/estimate?week=2026-11-30` → grandTotal `3305`,
-   jobCount `46`, 16 drivers, Ghuman first at `$485`.
+   jobCount `46`, 16 drivers, Ghuman first at `$485`. (Week One is the
+   seed week and never changes; verify the totals the API itself reports
+   and cross-check endpoints — do NOT hardcode the all-time totals, Faraz
+   posts test jobs. Live DB at the Dec 7 deploy: 47 jobs total.)
 3. Open the Pages site → `/` shows the clean landing (Admin / Driver only).
+   The live JS bundle filename must be NEW (different from the previous
+   deploy) and contain the new markers — otherwise the Pages deployment
+   did not pick up the push (see "Pages auto-deploy does NOT fire" below).
 4. `/admin`: PIN gate appears; wrong PIN is rejected; the panel has five tabs
    (Post Job · Drivers · Jobs · Estimate · Messages) and the Estimate tab embeds the
    full pay summary. With the PIN, posting a test job (date + time, pickup,
-   drop-off, suburb, pay, note — no driver) works and the job appears on
+   drop-off, suburb, pay, note — no driver) works, the Jobs view switches
+   to the new job's week at once, and the job appears on
    the open board in `/driver` as "Not accepted yet".
 5. `/driver`: login with name + the personal PIN Faraz set for that driver
    (Admin → Drivers tab), then Accept the test job → it leaves the board and
    appears in Admin → Estimate under that driver, and in Admin → Jobs as
-   "Accepted by <name>" with its pay and time. Then delete the test job
+   "Accepted by <name>" with its pay and time. The driver's My Jobs shows
+   the job with a "Job not fulfilled" badge. Then delete the test job
    from Admin.
-6. Chat: in `/driver` (logged in) send a test message from Contact Us → in
-   `/admin` → Messages the driver shows a notification badge; tap the
-   driver, the thread opens (the driver's message flips to "View" in their
-   chat) and reply from the panel → the reply appears in the driver's
-   Contact Us tab. Delete the test messages from D1 afterwards (no delete
+6. Fulfillment: in Admin → Jobs, the accepted test job shows the two
+   options "Job not fulfilled" / "Job fulfilled" next to the driver — tap
+   "Job fulfilled" → the driver's My Jobs badge flips to "Fulfilled"
+   within ~15s without reloading; tap "Job not fulfilled" → it flips back.
+   Totals do not change.
+7. Silent refresh: leave both views open — jobs, weeks, estimate and
+   messages update within ~15s with no loading flash, flicker or scroll
+   jump. A new driver message still shows a badge and plays the "tun".
+8. Profile menu + role separation: on `/driver` (logged in) there is NO
+   Admin option anywhere — only the profile icon (top corner). Tap it →
+   the side menu opens (name, My Jobs, Contact Us, Log out). Log out
+   returns to the driver login screen. On `/admin` the same icon opens a
+   menu with Lock / Log out → back to the PIN gate.
+9. Chat: in `/driver` (logged in) tap Contact Us → the chat opens FULL
+   SCREEN above the bottom menu bar, with a Back button. Send a test
+   message → in `/admin` → Messages the driver shows a notification badge;
+   tap the driver, the thread opens (the driver's message flips to "View"
+   in their chat) and reply from the panel → the reply appears in the
+   driver's Contact Us tab. Delete the test messages from D1 afterwards (no delete
    endpoint in v1). A new driver message while the admin panel is open
    plays a short "tun" ding (after a first tap on the page); the Sound
    On/Off toggle is in the admin header.
-7. `/estimate` redirects to `/admin` — there is no standalone Estimate
-   portal (two portals only: Admin + Driver).
+10. Mobile 375px: form fields all the same width (single column) and
+    height, no overflow; the bottom menu bar stays glued to the bottom
+    while scrolling, items evenly spaced; premium glass look throughout
+    (frosted cards, gold hairlines, readable text).
+11. `/estimate` redirects to `/admin` — there is no standalone Estimate
+    portal (two portals only: Admin + Driver).
 
 ## Schema changes applied to the live D1 (Dec 2026 — already done)
 - `jobs.driver_id` is now NULLABLE (open board: a posted job has no driver
@@ -75,8 +101,34 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
 - `messages` table added (`CREATE TABLE IF NOT EXISTS messages` + index —
   driver ↔ admin chat: `driver_id`, `sender_role` driver/admin, `body`,
   `created_at`, `is_read`). Also in `backend/schema.sql`. See API.md.
+- `jobs.client_key` added 7 Dec 2026 (`ALTER TABLE jobs ADD COLUMN
+  client_key TEXT` + `CREATE UNIQUE INDEX idx_jobs_client_key ON
+  jobs (client_key)` — idempotency key for safe POST retries; SQLite
+  UNIQUE allows many NULLs, so the 47 existing rows are unaffected). Also
+  in `backend/schema.sql`.
+- `jobs.fulfilled` added 7 Dec 2026 (`ALTER TABLE jobs ADD COLUMN
+  fulfilled INTEGER NOT NULL DEFAULT 0` — admin-controlled done/not-done
+  marker on accepted jobs; 0 = "Job not fulfilled"). Also in
+  `backend/schema.sql`. See API.md.
 - Do NOT re-run any of these migrations on the live DB — all are already
-  applied (verified: still 16 drivers, 46 jobs, $3,305 after each step).
+  applied (verified: still 16 drivers, 47 jobs after the Dec 7 step —
+  46 seed + Faraz's own test job).
+
+## Pages auto-deploy does NOT fire (important)
+GitHub pushes do NOT trigger a Cloudflare Pages deployment for this
+project: the deployments list only ever shows the original ad-hoc build,
+and the live bundle stays old after a push. The project config itself is
+correct (production branch `main`, GitHub source `fazi-uv/ek415-driver-jobs`,
+deployments enabled, `VITE_API_URL` set) — the trigger type of the
+original deployment is `ad_hoc`, i.e. it was manually triggered, never by
+a GitHub push webhook. Most likely the Cloudflare GitHub App installation
+does not cover this repo for push events (check in Faraz's browser:
+GitHub repo Settings → Webhooks / Cloudflare dashboard). **Until that is
+fixed, every push needs a deployment created directly via the Cloudflare
+API** (`deployment_trigger` with the new commit hash — see the deploy
+script / previous run notes) or the dashboard's "Create deployment".
+Always verify the live bundle filename changed before telling Faraz it
+is live.
 
 ## Driver login PINs (Faraz sets them — no deploy step)
 Each driver logs in with their name + a personal PIN. Faraz sets it in the

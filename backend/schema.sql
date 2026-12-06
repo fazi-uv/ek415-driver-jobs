@@ -34,12 +34,29 @@ CREATE TABLE IF NOT EXISTS jobs (
   week_start TEXT NOT NULL,               -- Monday of `date`, YYYY-MM-DD
   created_at TEXT NOT NULL,
   accepted_at TEXT,
-  settled_at TEXT
+  settled_at TEXT,
+  client_key TEXT,                     -- idempotency key: the frontend sends
+                                       -- one UUID per form submission; a
+                                       -- retried create with the same key
+                                       -- returns the existing job instead of
+                                       -- inserting a duplicate. NULL for seed
+                                       -- rows and jobs created before this
+                                       -- column existed.
+  fulfilled INTEGER NOT NULL DEFAULT 0 -- job-fulfillment marker, set by Faraz
+                                       -- in the Admin Jobs tab (0 = "Not
+                                       -- fulfilled", 1 = "Fulfilled"). Only
+                                       -- accepted jobs can be marked.
+                                       -- Independent of pay / owed / paid.
 );
 
 CREATE INDEX IF NOT EXISTS idx_jobs_week ON jobs (week_start, date);
 CREATE INDEX IF NOT EXISTS idx_jobs_driver ON jobs (driver_id, week_start);
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs (status, week_start);
+-- One job per idempotency key: the UNIQUE index is what makes a retried
+-- create safe (the second insert fails and the server returns the job
+-- that already exists). NULL keys (seed rows, old jobs) are exempt — a
+-- UNIQUE index in SQLite allows many NULLs.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_client_key ON jobs (client_key);
 
 -- Driver ↔ admin chat (Contact Us). Two-way: one thread per driver.
 -- sender_role 'driver' | 'admin'. is_read 0 = unread by the other side

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, hasPin, setPin } from '../api.js'
-import { fmtMoney, fmtDay, fmtWeekRange, groupByDay, sumPay, todayISO } from '../lib.js'
+import { fmtMoney, fmtDay, fmtWeekRange, groupByDay, mondayOf, sameJSON, sumPay, todayISO } from '../lib.js'
 import JobForm from '../components/JobForm.jsx'
 import { WeekPicker } from './Admin.jsx'
 
@@ -53,13 +53,42 @@ export function EstimateView({ adminMode = false, onAuthError } = {}) {
     refresh()
   }, [refresh])
 
+  // Silent background refresh every 15s while the Estimate tab is open:
+  // weeks, totals and the all-time figures stay current without any
+  // loading flash. State only updates when the data actually changed, and
+  // a failed poll is silent — it just tries again next cycle.
+  useEffect(() => {
+    if (!week) return
+    let cancelled = false
+    async function poll() {
+      try {
+        const [ws, e, all] = await Promise.all([
+          api.listWeeks(),
+          api.estimate(week),
+          api.listJobs({ status: 'accepted' }),
+        ])
+        if (cancelled) return
+        setWeeks((prev) => (sameJSON(prev, ws) ? prev : ws))
+        setEst((prev) => (sameJSON(prev, e) ? prev : e))
+        setAllAccepted((prev) => (sameJSON(prev, all) ? prev : all))
+      } catch {
+        // Silent: a failed background poll just tries again next cycle.
+      }
+    }
+    const timer = setInterval(poll, 15000)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
+  }, [week])
+
   // Week change: only the estimate view needs reloading.
   useEffect(() => {
     if (!week) return
     let cancelled = false
     api
       .estimate(week)
-      .then((e) => !cancelled && setEst(e))
+      .then((e) => !cancelled && setEst((prev) => (sameJSON(prev, e) ? prev : e)))
       .catch((err) => !cancelled && setError(err.message))
     return () => {
       cancelled = true
@@ -86,7 +115,11 @@ export function EstimateView({ adminMode = false, onAuthError } = {}) {
       for (const row of rows) await api.createJob(row)
       setNotice(rows.length > 1 ? `${rows.length} jobs added to the estimate.` : 'Job added to the estimate.')
       reset()
-      await refresh(week)
+      // Show the added job's week at once, like the Post Job tab does.
+      const addedWeek = rows.length ? mondayOf(rows[0].date) : null
+      const targetWeek = addedWeek || week
+      if (addedWeek && addedWeek !== week) setWeek(addedWeek)
+      await refresh(targetWeek)
     } catch (err) {
       if (!handleAuthError(err)) setError(err.message)
     } finally {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, hasPin, setPin } from '../api.js'
-import { fmtMoney, fmtDateTime, fmtDay, fmtWeekRange, groupByDay, sumPay } from '../lib.js'
+import { fmtMoney, fmtDateTime, fmtDay, fmtWeekRange, groupByDay, mondayOf, sameJSON, sumPay } from '../lib.js'
 import JobForm from '../components/JobForm.jsx'
 import PinBar from '../components/PinBar.jsx'
 import SuburbInput from '../components/SuburbInput.jsx'
@@ -118,6 +118,18 @@ export default function AdminPage() {
     return () => window.removeEventListener('pointerdown', ensureAudio)
   }, [])
 
+  // The profile side menu (in the app header) locks the panel: clear the
+  // PIN and drop back to the PIN gate.
+  useEffect(() => {
+    const lock = () => {
+      setPin('')
+      setUnlocked(false)
+      setPinError('')
+    }
+    window.addEventListener('ek415:admin-lock', lock)
+    return () => window.removeEventListener('ek415:admin-lock', lock)
+  }, [])
+
   function toggleSound() {
     const next = !soundOn
     setSoundOn(next)
@@ -169,10 +181,15 @@ export default function AdminPage() {
   // RISES (a new driver message arrived), play the "tun" ding — once per
   // new message, never on every poll. The first load only sets the
   // baseline, so messages that were already there do not ding.
-  const loadThreads = useCallback(async () => {
+  // `quiet` = a background poll: it never flashes an error (a failed poll
+  // just tries again next cycle), and state only updates when the data
+  // actually changed, so the list never flickers or re-renders for
+  // nothing. The badge and the ding still run off the fresh response, so
+  // new messages stay noticeable.
+  const loadThreads = useCallback(async (quiet = false) => {
     try {
       const ts = await api.listThreads()
-      setThreads(ts.threads)
+      setThreads((prev) => (sameJSON(prev, ts.threads) ? prev : ts.threads))
       setUnreadCount(ts.unreadCount)
       if (prevUnreadRef.current === null) {
         prevUnreadRef.current = ts.unreadCount
@@ -185,14 +202,14 @@ export default function AdminPage() {
         prevUnreadRef.current = ts.unreadCount
       }
     } catch (err) {
-      if (!handleAuthError(err)) setError(err.message)
+      if (!handleAuthError(err) && !quiet) setError(err.message)
     }
   }, [])
 
   useEffect(() => {
     if (!unlocked) return
     loadThreads()
-    const timer = setInterval(loadThreads, 15000)
+    const timer = setInterval(() => loadThreads(true), 15000)
     return () => clearInterval(timer)
   }, [unlocked, loadThreads])
 
@@ -217,13 +234,15 @@ export default function AdminPage() {
   }
 
   // Refresh the open thread every 10 seconds while it stays open, so new
-  // driver messages appear without Faraz having to reload.
+  // driver messages appear without Faraz having to reload. Silent: state
+  // only updates when the thread actually changed, and a failed poll is
+  // swallowed (next cycle retries).
   useEffect(() => {
     if (!unlocked || tab !== 'messages' || !selectedThread) return
     const timer = setInterval(() => {
       api
         .getThread(selectedThread, true)
-        .then(setThreadMessages)
+        .then((ms) => setThreadMessages((prev) => (sameJSON(prev, ms) ? prev : ms)))
         .catch(() => {})
     }, 10000)
     return () => clearInterval(timer)
@@ -247,15 +266,30 @@ export default function AdminPage() {
     }
   }
 
+  // Jobs + weeks, silently refreshed every 15s while the panel is open:
+  // a job a driver just accepted, or a week that just appeared, shows up
+  // on its own. No loading indicator on polls, no error flash — a failed
+  // poll just retries next cycle — and state only updates when the data
+  // actually changed, so the list never flickers or jumps while Faraz is
+  // looking at it.
   useEffect(() => {
     if (!unlocked || !week) return
     let cancelled = false
-    api
-      .listJobs({ week })
-      .then((js) => !cancelled && setJobs(js))
-      .catch((err) => !cancelled && setError(err.message))
+    async function load() {
+      try {
+        const [js, ws] = await Promise.all([api.listJobs({ week }), api.listWeeks()])
+        if (cancelled) return
+        setJobs((prev) => (sameJSON(prev, js) ? prev : js))
+        setWeeks((prev) => (sameJSON(prev, ws) ? prev : ws))
+      } catch {
+        // Silent: a failed background poll just tries again next cycle.
+      }
+    }
+    load()
+    const timer = setInterval(load, 15000)
     return () => {
       cancelled = true
+      clearInterval(timer)
     }
   }, [unlocked, week])
 
@@ -270,12 +304,36 @@ export default function AdminPage() {
       const [ds, ws] = await Promise.all([api.listDrivers(true), api.listWeeks()])
       setDrivers(ds)
       setWeeks(ws)
-      const js = await api.listJobs({ week: week || ws[ws.length - 1]?.weekStart })
+      // Switch the Jobs view to the posted job's week, so the new job is
+      // visible at once instead of staying hidden under the old week.
+      const postedWeek = rows.length ? mondayOf(rows[0].date) : null
+      const targetWeek = postedWeek || week || ws[ws.length - 1]?.weekStart
+      if (postedWeek && postedWeek !== week) setWeek(postedWeek)
+      const js = await api.listJobs({ week: targetWeek })
       setJobs(js)
     } catch (err) {
       if (!handleAuthError(err)) setError(err.message)
     } finally {
       setPosting(false)
+    }
+  }
+
+  // Job fulfillment: Faraz taps "Job fulfilled" / "Job not fulfilled" on
+  // an accepted job. The driver sees the same state in My Jobs ("Fulfilled"
+  // or the persistent "Job not fulfilled"). Only a done/not-done marker —
+  // pay, owed/paid and the estimate totals never change.
+  async function setJobFulfilled(job, fulfilled) {
+    if (job.fulfilled === fulfilled) return
+    try {
+      const updated = await api.setFulfilled(job.id, fulfilled)
+      setJobs((js) => js.map((j) => (j.id === updated.id ? updated : j)))
+      setNotice(
+        updated.fulfilled
+          ? `Marked fulfilled — ${updated.suburb} ${fmtMoney(updated.pay)}.`
+          : `Marked not fulfilled — ${updated.suburb} ${fmtMoney(updated.pay)}.`,
+      )
+    } catch (err) {
+      if (!handleAuthError(err)) setError(err.message)
     }
   }
 
@@ -484,6 +542,28 @@ export default function AdminPage() {
                             {job.status === 'accepted' ? (
                               <span>
                                 Accepted by <strong className="gold">{job.driverName}</strong>
+                                {/* Fulfillment switch — two options, the
+                                    current one highlighted. Only Faraz
+                                    controls it; the driver sees the same
+                                    state in My Jobs. */}
+                                <span className="fulfill-switch" role="group" aria-label={`Fulfillment for ${job.suburb} job`}>
+                                  <button
+                                    type="button"
+                                    className={job.fulfilled ? 'fulfill-opt' : 'fulfill-opt active'}
+                                    aria-pressed={!job.fulfilled}
+                                    onClick={() => setJobFulfilled(job, false)}
+                                  >
+                                    Job not fulfilled
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={job.fulfilled ? 'fulfill-opt active' : 'fulfill-opt'}
+                                    aria-pressed={job.fulfilled}
+                                    onClick={() => setJobFulfilled(job, true)}
+                                  >
+                                    Job fulfilled
+                                  </button>
+                                </span>
                               </span>
                             ) : (
                               <span className="muted">Not accepted yet</span>

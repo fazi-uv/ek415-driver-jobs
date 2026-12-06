@@ -93,6 +93,11 @@ function jobOut(row) {
     status: row.status, paymentStatus: row.payment_status, source: row.source,
     weekStart: row.week_start, createdAt: row.created_at,
     acceptedAt: row.accepted_at, settledAt: row.settled_at,
+    // Fulfillment: true only when Faraz marked the job fulfilled in the
+    // Admin Jobs tab. Default false ("Job not fulfilled") — the driver
+    // always sees one of the two states, never a blank. Independent of
+    // pay / owed / paid and of the estimate totals.
+    fulfilled: row.fulfilled === 1,
   };
 }
 
@@ -341,6 +346,16 @@ async function route(request, env, url) {
       if (auth) return auth;
       const body = await readBody(request);
       if (!body) return err('Invalid JSON body');
+      // Idempotency: a retried create (same clientKey) returns the job
+      // that was already created instead of inserting a duplicate. The
+      // frontend generates one UUID per form submission and retries the
+      // POST once on a network error; the key is what makes that retry
+      // safe. A missing key just means "no dedup" (old clients, seed).
+      const clientKey = typeof body.clientKey === 'string' && body.clientKey.trim() ? body.clientKey.trim() : null;
+      if (clientKey) {
+        const existing = await db.prepare(JOB_SELECT + ' WHERE j.client_key = ?').bind(clientKey).first();
+        if (existing) return json({ job: jobOut(existing) }, 200);
+      }
       // Open board: driverId is optional — a posted job starts unassigned.
       const driverId = body.driverId || null;
       if (!isDate(body.date)) return err('date must be YYYY-MM-DD');
@@ -358,13 +373,24 @@ async function route(request, env, url) {
       const source = body.source === 'manual' ? 'manual' : 'admin';
       const id = crypto.randomUUID();
       const ts = now();
-      await db.prepare(
-        `INSERT INTO jobs (id, driver_id, date, time, pickup, dropoff, suburb, details, pay_cents,
-          status, payment_status, source, week_start, created_at, accepted_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'owed', ?, ?, ?, ?)`
-      ).bind(id, driverId, body.date, time, String(body.pickup || ''), String(body.dropoff || ''),
-        body.suburb.trim(), String(body.details || ''), toCents(pay), status, source,
-        mondayOf(body.date), ts, status === 'accepted' ? ts : null).run();
+      try {
+        await db.prepare(
+          `INSERT INTO jobs (id, driver_id, date, time, pickup, dropoff, suburb, details, pay_cents,
+            status, payment_status, source, week_start, created_at, accepted_at, client_key)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'owed', ?, ?, ?, ?, ?)`
+        ).bind(id, driverId, body.date, time, String(body.pickup || ''), String(body.dropoff || ''),
+          body.suburb.trim(), String(body.details || ''), toCents(pay), status, source,
+          mondayOf(body.date), ts, status === 'accepted' ? ts : null, clientKey).run();
+      } catch (e) {
+        // A concurrent identical create may have won the race: the UNIQUE
+        // index on client_key rejects the second insert. Return the job
+        // that already exists instead of failing.
+        if (clientKey) {
+          const existing = await db.prepare(JOB_SELECT + ' WHERE j.client_key = ?').bind(clientKey).first();
+          if (existing) return json({ job: jobOut(existing) }, 200);
+        }
+        throw e;
+      }
       const row = await db.prepare(JOB_SELECT + ' WHERE j.id = ?').bind(id).first();
       return json({ job: jobOut(row) }, 201);
     }
@@ -458,6 +484,28 @@ async function route(request, env, url) {
     const settledAt = body.paymentStatus === 'paid' ? now() : null;
     await db.prepare('UPDATE jobs SET payment_status = ?, settled_at = ? WHERE id = ?')
       .bind(body.paymentStatus, settledAt, seg[2]).run();
+    const updated = await db.prepare(JOB_SELECT + ' WHERE j.id = ?').bind(seg[2]).first();
+    return json({ job: jobOut(updated) });
+  }
+
+  // ---- Job: fulfillment (admin only) ---------------------------------------
+  // Faraz marks an ACCEPTED job "Job fulfilled" / "Job not fulfilled" from
+  // the Admin Jobs tab; the driver sees the same state in My Jobs. A job
+  // that is still posted (unassigned) cannot be marked — 400. Fulfillment
+  // is only a done/not-done marker: it never changes pay, owed/paid, or
+  // the estimate totals.
+  if (seg[1] === 'jobs' && seg.length === 4 && seg[3] === 'fulfill' && method === 'POST') {
+    const auth = requireAdmin(request, env);
+    if (auth) return auth;
+    const body = await readBody(request);
+    if (!body || (body.fulfilled !== true && body.fulfilled !== false)) {
+      return err('fulfilled must be true or false');
+    }
+    const row = await db.prepare('SELECT * FROM jobs WHERE id = ?').bind(seg[2]).first();
+    if (!row) return err('Job not found', 404);
+    if (row.status !== 'accepted') return err('Only an accepted job can be marked fulfilled', 400);
+    await db.prepare('UPDATE jobs SET fulfilled = ? WHERE id = ?')
+      .bind(body.fulfilled ? 1 : 0, seg[2]).run();
     const updated = await db.prepare(JOB_SELECT + ' WHERE j.id = ?').bind(seg[2]).first();
     return json({ job: jobOut(updated) });
   }
