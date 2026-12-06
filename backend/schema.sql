@@ -1,5 +1,6 @@
 -- EK415 Driver Jobs — D1 schema (SQLite)
--- One shared database for all three portals: Admin, Drivers Job Portal, Estimate.
+-- One shared database for both portals: Admin and Drivers Job Portal.
+-- (Estimate lives only as a tab inside the Admin panel.)
 -- Money is stored as integer cents (pay_cents) to avoid float errors; the API
 -- converts to/from dollars. Dates are TEXT 'YYYY-MM-DD'. Weeks start Monday.
 
@@ -39,3 +40,18 @@ CREATE TABLE IF NOT EXISTS jobs (
 CREATE INDEX IF NOT EXISTS idx_jobs_week ON jobs (week_start, date);
 CREATE INDEX IF NOT EXISTS idx_jobs_driver ON jobs (driver_id, week_start);
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs (status, week_start);
+
+-- Driver ↔ admin chat (Contact Us). Two-way: one thread per driver.
+-- sender_role 'driver' | 'admin'. is_read 0 = unread by the other side
+-- (admin reads driver messages when opening the thread; the driver reads
+-- admin replies when opening Contact Us). A driver only ever sees their
+-- own thread.
+CREATE TABLE IF NOT EXISTS messages (
+  id TEXT PRIMARY KEY,
+  driver_id TEXT NOT NULL REFERENCES drivers(id),
+  sender_role TEXT NOT NULL,
+  body TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  is_read INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_messages_driver ON messages (driver_id, created_at);

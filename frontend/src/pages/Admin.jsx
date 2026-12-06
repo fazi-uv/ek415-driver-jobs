@@ -1,14 +1,18 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, hasPin, setPin } from '../api.js'
-import { fmtMoney, fmtDay, fmtWeekRange, groupByDay, sumPay } from '../lib.js'
+import { fmtMoney, fmtDateTime, fmtDay, fmtWeekRange, groupByDay, sumPay } from '../lib.js'
 import JobForm from '../components/JobForm.jsx'
 import PinBar from '../components/PinBar.jsx'
 import SuburbInput from '../components/SuburbInput.jsx'
 import { EstimateView } from './Estimate.jsx'
 
-// /admin — Faraz only. PIN gate, then four tabs, one section at a time:
-// Post Job · Drivers · Jobs · Estimate (the full Estimate view embedded).
-// Nothing is all jumbled on one long page — each tab shows only its section.
+// /admin — Faraz only. PIN gate, then five tabs, one section at a time:
+// Post Job · Drivers · Jobs · Estimate (the full Estimate view embedded) ·
+// Messages (all drivers, with a notification badge on any driver with
+// unread messages; tap a driver to open the chat). Nothing is all jumbled
+// on one long page — each tab shows only its section. Estimate lives ONLY
+// here — there is no standalone /estimate portal (two portals only: Admin
+// + Driver).
 // Posted jobs go to the open board in the Drivers Job Portal — any driver
 // can accept one. Accepted jobs are saved in D1 and show here under the
 // accepting driver's name, with pay and time.
@@ -17,12 +21,44 @@ import { EstimateView } from './Estimate.jsx'
 // current PIN and a Set button. Faraz gives each driver their name + PIN
 // personally; the driver logs in with it in the Drivers tab. PINs are only
 // ever fetched/shown in this admin panel (admin PIN required).
+// MESSAGES: the admin menu's Messages section lists ALL drivers — every
+// driver, not just ones who messaged. A driver with unread messages shows a
+// notification badge on their row. Tapping a driver opens the two-way chat
+// with them; Faraz replies there and the driver sees the reply in their
+// Contact Us tab. One thread per driver, always.
 const TABS = [
   { id: 'post', label: 'Post Job' },
   { id: 'drivers', label: 'Drivers' },
   { id: 'jobs', label: 'Jobs' },
   { id: 'estimate', label: 'Estimate' },
+  { id: 'messages', label: 'Messages' },
 ]
+
+// Short two-tone "tun" ding via the Web Audio API — no audio file needed.
+// Browsers only allow sound after the user has interacted with the page,
+// so the AudioContext is created on the first tap (see ensureAudio in
+// AdminPage). Sound is a nice-to-have — the unread badge always works.
+function playDing(ctx) {
+  try {
+    const now = ctx.currentTime
+    ;[880, 1318.5].forEach((freq, i) => {
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = 'sine'
+      osc.frequency.value = freq
+      const t = now + i * 0.14
+      gain.gain.setValueAtTime(0, t)
+      gain.gain.linearRampToValueAtTime(0.22, t + 0.02)
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.16)
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+      osc.start(t)
+      osc.stop(t + 0.2)
+    })
+  } catch {
+    // Ignore — the badge still shows without sound.
+  }
+}
 
 export default function AdminPage() {
   const [unlocked, setUnlocked] = useState(hasPin())
@@ -38,6 +74,64 @@ export default function AdminPage() {
   const [posting, setPosting] = useState(false)
   const [editingJob, setEditingJob] = useState(null) // job being edited
   const [editingDriver, setEditingDriver] = useState(null) // driver being edited
+  const [threads, setThreads] = useState([]) // driver chat threads (admin Messages section)
+  const [unreadCount, setUnreadCount] = useState(0)
+  const [selectedThread, setSelectedThread] = useState(null) // driverId of the open chat
+  const [threadMessages, setThreadMessages] = useState([])
+  const [threadLoading, setThreadLoading] = useState(false)
+  const [replyText, setReplyText] = useState('')
+  const [sendingReply, setSendingReply] = useState(false)
+  // Message sound: on by default, remembered on this device. The ding
+  // plays only when the unread count RISES (a new message arrived while
+  // the panel is open) — never on every poll, and never for messages
+  // that were already there when the panel opened.
+  const [soundOn, setSoundOn] = useState(() => {
+    try {
+      return localStorage.getItem('ek415-admin-sound') !== '0'
+    } catch {
+      return true
+    }
+  })
+  const soundOnRef = useRef(soundOn)
+  const audioCtxRef = useRef(null)
+  const prevUnreadRef = useRef(null)
+
+  // Unlock audio on the first tap/click anywhere — browsers block sound
+  // until the user has interacted with the page. After that, new-message
+  // dings can play. If the panel is closed, no sound is expected; the
+  // badge is what shows on return.
+  function ensureAudio() {
+    try {
+      if (!audioCtxRef.current) {
+        const AC = window.AudioContext || window.webkitAudioContext
+        if (!AC) return
+        audioCtxRef.current = new AC()
+      }
+      if (audioCtxRef.current.state === 'suspended') audioCtxRef.current.resume().catch(() => {})
+    } catch {
+      // Audio unavailable — the badge still works.
+    }
+  }
+
+  useEffect(() => {
+    window.addEventListener('pointerdown', ensureAudio)
+    return () => window.removeEventListener('pointerdown', ensureAudio)
+  }, [])
+
+  function toggleSound() {
+    const next = !soundOn
+    setSoundOn(next)
+    soundOnRef.current = next
+    try {
+      localStorage.setItem('ek415-admin-sound', next ? '1' : '0')
+    } catch {
+      // Ignore — the toggle still works for this session.
+    }
+    if (next) {
+      ensureAudio()
+      if (audioCtxRef.current && audioCtxRef.current.state === 'running') playDing(audioCtxRef.current)
+    }
+  }
 
   // If a write comes back 401 the PIN was wrong — drop back to the gate.
   function handleAuthError(err) {
@@ -68,6 +162,90 @@ export default function AdminPage() {
   useEffect(() => {
     if (unlocked) loadAll()
   }, [unlocked, loadAll])
+
+  // Messages: load driver chat threads when the panel opens, and refresh
+  // them every 15 seconds while the panel stays open, so the unread badge
+  // and the drivers list stay current on every tab. When the unread count
+  // RISES (a new driver message arrived), play the "tun" ding — once per
+  // new message, never on every poll. The first load only sets the
+  // baseline, so messages that were already there do not ding.
+  const loadThreads = useCallback(async () => {
+    try {
+      const ts = await api.listThreads()
+      setThreads(ts.threads)
+      setUnreadCount(ts.unreadCount)
+      if (prevUnreadRef.current === null) {
+        prevUnreadRef.current = ts.unreadCount
+      } else if (ts.unreadCount > prevUnreadRef.current) {
+        prevUnreadRef.current = ts.unreadCount
+        if (soundOnRef.current && audioCtxRef.current && audioCtxRef.current.state === 'running') {
+          playDing(audioCtxRef.current)
+        }
+      } else {
+        prevUnreadRef.current = ts.unreadCount
+      }
+    } catch (err) {
+      if (!handleAuthError(err)) setError(err.message)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!unlocked) return
+    loadThreads()
+    const timer = setInterval(loadThreads, 15000)
+    return () => clearInterval(timer)
+  }, [unlocked, loadThreads])
+
+  // Open one driver's thread: load it, mark their messages read, and
+  // refresh the threads list so the unread badge clears.
+  async function openThread(driverId) {
+    setSelectedThread(driverId)
+    setThreadMessages([])
+    setThreadLoading(true)
+    try {
+      const ms = await api.getThread(driverId, true)
+      setThreadMessages(ms)
+      await api.markThreadRead(driverId, true)
+      const ts = await api.listThreads()
+      setThreads(ts.threads)
+      setUnreadCount(ts.unreadCount)
+    } catch (err) {
+      if (!handleAuthError(err)) setError(err.message)
+    } finally {
+      setThreadLoading(false)
+    }
+  }
+
+  // Refresh the open thread every 10 seconds while it stays open, so new
+  // driver messages appear without Faraz having to reload.
+  useEffect(() => {
+    if (!unlocked || tab !== 'messages' || !selectedThread) return
+    const timer = setInterval(() => {
+      api
+        .getThread(selectedThread, true)
+        .then(setThreadMessages)
+        .catch(() => {})
+    }, 10000)
+    return () => clearInterval(timer)
+  }, [unlocked, tab, selectedThread])
+
+  async function sendReply(e) {
+    e.preventDefault()
+    if (!selectedThread || !replyText.trim()) return
+    setSendingReply(true)
+    try {
+      const sent = await api.sendAdminReply(selectedThread, replyText.trim())
+      setThreadMessages((ms) => [...ms, sent])
+      setReplyText('')
+      const ts = await api.listThreads()
+      setThreads(ts.threads)
+      setUnreadCount(ts.unreadCount)
+    } catch (err) {
+      if (!handleAuthError(err)) setError(err.message)
+    } finally {
+      setSendingReply(false)
+    }
+  }
 
   useEffect(() => {
     if (!unlocked || !week) return
@@ -156,7 +334,17 @@ export default function AdminPage() {
       <p className="eyebrow">Faraz · Admin</p>
       <div className="page-head">
         <h2>Admin Portal</h2>
-        <PinBar onUnlock={() => setUnlocked(true)} />
+        <div className="page-head-actions">
+          <button
+            type="button"
+            className="btn btn-outline btn-small"
+            onClick={toggleSound}
+            title={soundOn ? 'Mute the new-message sound' : 'Unmute the new-message sound'}
+          >
+            Sound: {soundOn ? 'On' : 'Off'}
+          </button>
+          <PinBar onUnlock={() => setUnlocked(true)} />
+        </div>
       </div>
       {error && <p className="error">{error}</p>}
       {notice && <p className="notice">{notice}</p>}
@@ -173,6 +361,7 @@ export default function AdminPage() {
             onClick={() => setTab(t.id)}
           >
             {t.label}
+            {t.id === 'messages' && unreadCount > 0 && <span className="tab-badge">{unreadCount}</span>}
           </button>
         ))}
       </div>
@@ -344,7 +533,91 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* Mobile bottom bar: same four sections, fixed at the bottom so Faraz
+      {tab === 'messages' && (
+        <div className="card">
+          <h3>
+            Messages
+            {unreadCount > 0 && <span className="tab-badge"> {unreadCount} unread</span>}
+          </h3>
+          {selectedThread ? (
+            <div className="chat-view">
+              <div className="chat-view-head">
+                <button type="button" className="btn btn-outline btn-small" onClick={() => setSelectedThread(null)}>
+                  ← All conversations
+                </button>
+                <strong>{threads.find((t) => t.driverId === selectedThread)?.driverName || 'Driver'}</strong>
+              </div>
+              {threadLoading && threadMessages.length === 0 ? (
+                <p className="muted">Loading conversation…</p>
+              ) : threadMessages.length === 0 ? (
+                <p className="muted">No messages in this conversation yet.</p>
+              ) : (
+                <ul className="chat-list">
+                  {threadMessages.map((m) => (
+                    <li key={m.id} className={m.senderRole === 'admin' ? 'chat-msg me' : 'chat-msg them'}>
+                      <span className="chat-who">
+                        {m.senderRole === 'admin'
+                          ? 'You'
+                          : threads.find((t) => t.driverId === selectedThread)?.driverName || 'Driver'}
+                      </span>
+                      <span className="chat-body">{m.body}</span>
+                      <span className="chat-time">{fmtDateTime(m.createdAt)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <form className="chat-input" onSubmit={sendReply}>
+                <input
+                  type="text"
+                  value={replyText}
+                  onChange={(e) => setReplyText(e.target.value)}
+                  placeholder="Reply to this driver…"
+                  maxLength={2000}
+                  required
+                />
+                <button type="submit" className="btn btn-gold" disabled={sendingReply}>
+                  {sendingReply ? 'Sending…' : 'Send'}
+                </button>
+              </form>
+            </div>
+          ) : (
+            <>
+              <p className="muted small">
+                All drivers — tap one to open the chat with them. Drivers with unread messages show a notification
+                badge on their row.
+              </p>
+              {threads.length === 0 ? (
+                <p className="muted">No drivers yet.</p>
+              ) : (
+                <ul className="thread-list">
+                  {threads.map((t) => (
+                    <li key={t.driverId}>
+                      <button type="button" className="thread-item" onClick={() => openThread(t.driverId)}>
+                        <span className="thread-name">
+                          <strong>{t.driverName}</strong>
+                          {t.unreadCount > 0 && <span className="tab-badge">{t.unreadCount}</span>}
+                        </span>
+                        <span className="thread-last">{t.lastBody || 'No messages yet'}</span>
+                        <span className="muted small">
+                          {t.messageCount > 0 ? (
+                            <>
+                              {fmtDateTime(t.lastAt)} · {t.messageCount} message{t.messageCount !== 1 ? 's' : ''}
+                            </>
+                          ) : (
+                            'Tap to start the conversation'
+                          )}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Mobile bottom bar: same five sections, fixed at the bottom so Faraz
           can switch without scrolling back up. On phones the top tab row
           hides and this bar takes over (see index.css). */}
       <nav className="bottombar" aria-label="Admin sections">
@@ -361,6 +634,7 @@ export default function AdminPage() {
               }}
             >
               {t.label}
+              {t.id === 'messages' && unreadCount > 0 && <span className="tab-badge">{unreadCount}</span>}
             </button>
           ))}
         </div>

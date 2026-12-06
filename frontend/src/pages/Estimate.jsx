@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, hasPin, setPin } from '../api.js'
 import { fmtMoney, fmtDay, fmtWeekRange, groupByDay, sumPay, todayISO } from '../lib.js'
 import JobForm from '../components/JobForm.jsx'
-import PinBar from '../components/PinBar.jsx'
 import { WeekPicker } from './Admin.jsx'
 
 // Estimate view — Faraz's pay view (black & gold).
@@ -11,8 +10,9 @@ import { WeekPicker } from './Admin.jsx'
 // click a driver to see only that driver, mark Owed/Paid, settle a driver's
 // whole balance, and manual add (posted as accepted + source "manual" so the
 // entries appear in the totals immediately).
-// Exported as EstimateView so the Admin panel can embed the same view;
-// EstimatePage below is the standalone /estimate route (unchanged behaviour).
+// Exported as EstimateView so the Admin panel can embed the same view.
+// There is NO standalone /estimate route any more — Estimate lives only
+// as a tab inside the Admin panel (two portals only: Admin + Driver).
 export function EstimateView({ adminMode = false, onAuthError } = {}) {
   const [drivers, setDrivers] = useState([])
   const [weeks, setWeeks] = useState([])
@@ -157,13 +157,7 @@ export function EstimateView({ adminMode = false, onAuthError } = {}) {
 
   return (
     <>
-      {!adminMode && (
-        <div className="page-head">
-          <h2>Estimate Portal</h2>
-          <PinBar onUnlock={() => setPinUnlocked(true)} />
-        </div>
-      )}
-      {adminMode && <h3>Estimate — pay summary</h3>}
+      <h3>Estimate — pay summary</h3>
       <p className="muted">Pay owed per driver, from accepted jobs only.</p>
       {error && <p className="error">{error}</p>}
       {notice && <p className="notice">{notice}</p>}
@@ -303,14 +297,5 @@ export function EstimateView({ adminMode = false, onAuthError } = {}) {
         />
       </div>
     </>
-  )
-}
-
-// /estimate — standalone route. Same view as the one embedded in /admin.
-export default function EstimatePage() {
-  return (
-    <section className="page">
-      <EstimateView />
-    </section>
   )
 }

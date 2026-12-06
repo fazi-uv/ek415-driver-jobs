@@ -187,6 +187,50 @@ check('drivers back to 16', r.data.drivers.length, 16);
 r = await call('DELETE', `/api/jobs/${manualId}`, undefined, { 'X-Admin-PIN': 'test-pin-123' });
 check('delete manual job', [r.status, r.data.ok], [200, true]);
 
+// Driver ↔ admin chat (Contact Us) — one thread per driver, two-way.
+// Ghuman (seed driver) sends a message; admin replies; read receipts flip.
+const ghuman = (await call('GET', '/api/drivers')).data.drivers.find((d) => d.name === 'Ghuman');
+check('seed driver Ghuman exists', !!ghuman, true);
+r = await call('POST', '/api/messages', { driverId: ghuman.id, body: 'Hi Faraz, can I start earlier tomorrow?' });
+check('driver sends message -> 201', [r.status, r.data.message.senderRole, r.data.message.body], [201, 'driver', 'Hi Faraz, can I start earlier tomorrow?']);
+check('driver message starts unread', r.data.message.isRead, false);
+const chatMsgId = r.data.message.id;
+r = await call('POST', '/api/messages', { driverId: ghuman.id, body: 'Yes, start at 8am.' }, { 'X-Admin-PIN': 'test-pin-123' });
+check('admin reply -> 201 sender admin', [r.status, r.data.message.senderRole], [201, 'admin']);
+r = await call('POST', '/api/messages', { driverId: ghuman.id, body: 'Thanks, see you at 8.' });
+check('driver second message -> 201', r.status, 201);
+r = await call('POST', '/api/messages', { driverId: ghuman.id, body: '   ' });
+check('blank message -> 400', r.status, 400);
+r = await call('POST', '/api/messages', { driverId: 'no-such-driver', body: 'hello' });
+check('message to unknown driver -> 404', r.status, 404);
+r = await call('GET', `/api/messages?driverId=${ghuman.id}`);
+check('driver thread has 3 messages in order', [r.data.messages.length, r.data.messages[0].senderRole, r.data.messages[1].senderRole], [3, 'driver', 'admin']);
+r = await call('GET', '/api/messages');
+check('threads list without admin PIN -> 401', r.status, 401);
+r = await call('GET', '/api/messages', undefined, { 'X-Admin-PIN': 'test-pin-123' });
+check('threads list has ALL 16 drivers', r.data.threads.length, 16);
+const ghumanThread = r.data.threads.find((t) => t.driverId === ghuman.id);
+check('Ghuman thread unread 2, 3 messages', [ghumanThread.unreadCount, ghumanThread.messageCount], [2, 3]);
+check('total unread is 2', r.data.unreadCount, 2);
+const quietThread = r.data.threads.find((t) => t.driverName === 'Shahzaib');
+check('driver with no messages shows 0', [quietThread.unreadCount, quietThread.messageCount, quietThread.lastBody], [0, 0, null]);
+// Read receipt: admin opens Ghuman's thread -> driver's message is seen.
+r = await call('POST', `/api/messages/${ghuman.id}/read`, {}, { 'X-Admin-PIN': 'test-pin-123' });
+check('admin marks thread read', [r.status, r.data.ok], [200, true]);
+r = await call('GET', `/api/messages?driverId=${ghuman.id}`);
+check('driver message now read (View)', r.data.messages[0].isRead, true);
+r = await call('GET', '/api/messages', undefined, { 'X-Admin-PIN': 'test-pin-123' });
+check('unread cleared after admin read', r.data.unreadCount, 0);
+// Driver opening Contact Us marks admin replies read (open, no PIN).
+r = await call('POST', `/api/messages/${ghuman.id}/read`, {});
+check('driver marks admin replies read', r.status, 200);
+r = await call('GET', `/api/messages?driverId=${ghuman.id}`);
+check('admin reply now read', r.data.messages[1].isRead, true);
+// Clean up the 3 test messages via the test DB directly (no delete endpoint).
+sqlite.prepare('DELETE FROM messages WHERE driver_id = ?').run(ghuman.id);
+r = await call('GET', '/api/messages', undefined, { 'X-Admin-PIN': 'test-pin-123' });
+check('threads clean after delete', r.data.unreadCount, 0);
+
 // Suburb suggestions (shape only — live Nominatim may be unreachable in test)
 r = await call('GET', '/api/suburbs?q=Parramatta');
 check('suburbs returns array', Array.isArray(r.data.suggestions), true);

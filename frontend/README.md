@@ -1,6 +1,6 @@
 # EK415 Driver Jobs — Frontend
 
-Vite + React SPA with three portals, all talking to the Worker API defined in
+Vite + React SPA with two portals, all talking to the Worker API defined in
 `../API.md`. No seed data is embedded — every driver and job comes from the API.
 
 ## Routes
@@ -8,11 +8,12 @@ Vite + React SPA with three portals, all talking to the Worker API defined in
 | Route | Portal |
 |---|---|
 | `/admin` | Admin Portal (Faraz only) — PIN gate, add drivers, post jobs, week-wise view of all jobs, edit/delete jobs |
-| `/driver` | Drivers Job Portal — driver picks their own name, sees only their jobs, Accept only |
-| `/estimate` | Estimate Portal — Faraz's pay view: accepted jobs only, per-driver tables grouped by day, header totals, search, Owed/Paid, settle, manual add |
+| `/driver` | Drivers Job Portal — driver logs in with name + PIN, sees the open board, Accept only |
 
-The top switcher links the three sections. Deep links work on static hosts
-thanks to `public/_redirects` (`/* /index.html 200`, Cloudflare Pages).
+Estimate lives only as a tab inside the Admin panel (there is no standalone
+`/estimate` route — an old link redirects to `/admin`). The top switcher links
+the two sections. Deep links work on static hosts thanks to
+`public/_redirects` (`/* /index.html 200`, Cloudflare Pages).
 
 ## Run
 

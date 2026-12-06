@@ -1,20 +1,23 @@
 import { useEffect, useState } from 'react'
 import AdminPage from './pages/Admin.jsx'
 import DriverPage from './pages/Driver.jsx'
-import EstimatePage from './pages/Estimate.jsx'
 
-// Tiny pathname router (no dependency). Routes: / (landing — just Admin and
-// Driver), /admin, /driver, /estimate. A `public/_redirects` file sends deep
-// links to index.html on static hosts (Cloudflare Pages) so /admin etc. load
-// directly.
+// Tiny pathname router (no dependency). TWO portals only: /admin and
+// /driver, from the landing page (/). Estimate lives ONLY as a tab inside
+// the Admin panel — there is no standalone /estimate route; an old
+// /estimate link redirects to /admin. A `public/_redirects` file sends deep
+// links to index.html on static hosts (Cloudflare Pages) so /admin etc.
+// load directly.
 const ROUTES = [
   { path: '/admin', label: 'Admin', Page: AdminPage },
   { path: '/driver', label: 'Drivers', Page: DriverPage },
-  { path: '/estimate', label: 'Estimate', Page: EstimatePage },
 ]
 
 function currentPath() {
-  return window.location.pathname.replace(/\/$/, '') || '/'
+  const p = window.location.pathname.replace(/\/$/, '') || '/'
+  // Old /estimate links go to the admin panel, where Estimate is a tab.
+  if (p === '/estimate') return '/admin'
+  return p
 }
 
 // Clean landing page: two big options and nothing else. Driver goes to the
@@ -49,10 +52,11 @@ export default function App() {
   }, [])
 
   function go(p) {
-    if (window.location.pathname !== p) {
-      window.history.pushState(null, '', p)
+    const target = p === '/estimate' ? '/admin' : p
+    if (window.location.pathname !== target) {
+      window.history.pushState(null, '', target)
     }
-    setPath(p)
+    setPath(target)
     window.scrollTo(0, 0)
   }
 

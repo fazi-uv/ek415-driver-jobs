@@ -40,6 +40,11 @@ type Driver = { id: string; name: string; phone: string; vehicle: string; notes:
 // `pin` appears ONLY in admin responses (GET /api/drivers with a valid
 // X-Admin-PIN, and the admin create/update responses). Open reads never
 // include it. `pin: null` = no PIN set yet, the driver cannot log in.
+type ChatMessage = { id: string; driverId: string; senderRole: "driver" | "admin"; body: string; createdAt: string; isRead: boolean };
+// isRead drives the read receipt in the driver's chat: a driver's own
+// message shows "Sent" until Faraz opens that driver's thread, then
+// "View". Admin messages carry no status in v1.
+type DriverThread = { driverId: string; driverName: string; lastBody: string | null; lastAt: string | null; unreadCount: number; messageCount: number };
 type JobStatus = "posted" | "accepted";          // posted = open board (no driver yet); accepted = a driver accepted it
 type PaymentStatus = "owed" | "paid";
 type JobSource = "admin" | "manual" | "seed";
@@ -75,7 +80,11 @@ type Week = { weekStart: string; weekEnd: string; label: string; jobCount: numbe
 | POST | `/api/jobs/:id/payment` | PIN | `{ paymentStatus: "owed" \| "paid" }` → `{ job }` |
 | POST | `/api/drivers/:id/settle` | PIN | Marks all that driver's `accepted` + `owed` jobs `paid` (sets `settledAt`). → `{ driverId, settledCount, settledTotal }` |
 | GET | `/api/weeks` | — | `{ weeks: Week[] }` chronological. Weeks come from jobs in the DB. |
-| GET | `/api/estimate?week=` | — | `{ weekStart, weekEnd, label, grandTotal, jobCount, dailyTotals: [{ date, jobs, total }], drivers: [{ driverId, name, suburb, jobs: Job[], total, owed, paid }] }`. Only `accepted` jobs. Drivers sorted by `total` desc. `suburb` = the driver's most recent job suburb (may be empty). `week` optional — defaults to the latest week. |
+| GET | `/api/estimate?week=` | — | `{ weekStart, weekEnd, label, grandTotal, jobCount, dailyTotals: [{ date, jobs, total }], drivers: [{ driverId, name, suburb, jobs: Job[], total, owed, paid }] }`. Only `accepted` jobs. Drivers sorted by `total` desc. `suburb` = the driver's most recent job suburb (may be empty). `week` optional — defaults to the latest week. The Estimate view is embedded in the Admin panel (Estimate tab) — there is NO standalone `/estimate` route. |
+| POST | `/api/messages` | — | Send a chat message in a driver's thread: `{ driverId, body }` → `201 { message: ChatMessage }`. The sender is decided by the request: a valid `X-Admin-PIN` sends as `senderRole: "admin"` (Faraz replying), anything else sends as `"driver"`. `driverId` must exist, `body` non-empty (max 2000 chars). |
+| GET | `/api/messages?driverId=` | — | One driver's thread, oldest first → `{ messages: ChatMessage[] }`. Open for the driver (they only ever request their own thread). |
+| GET | `/api/messages` | PIN | Admin-only: ALL drivers with their chat stats → `{ threads: DriverThread[], unreadCount }`. Drivers with unread messages carry the notification (`unreadCount` > 0); drivers with no messages yet show `lastBody: null`, `messageCount: 0`. |
+| POST | `/api/messages/:driverId/read` | — | Mark a thread read. With a valid admin PIN it marks the DRIVER's messages read (Faraz opened the thread — this flips their status to "View" in the driver's chat); without one it marks the ADMIN's replies read (the driver opened Contact Us). → `{ ok: true }` |
 | GET | `/api/suburbs?q=` | — | `{ suggestions: [{ display: string, suburb: string }] }`. OpenStreetMap Nominatim proxy, biased to Australia/Sydney (the Google Maps key is browser-restricted and must NOT be used here). Empty `q` → `{ suggestions: [] }`. |
 
 ## Errors
@@ -90,14 +99,28 @@ type Week = { weekStart: string; weekEnd: string; label: string; jobCount: numbe
    (`POST /api/jobs/:id/accept` with their `driverId`) → the job leaves the
    board and is saved under that driver's name (`status: "accepted"`,
    `driver_id` set).
-3. The job now appears in the Estimate Portal under that driver's name with
-   its pay, date and time — and in the Admin panel's Jobs tab as
-   "Accepted by <name>" (open jobs show "Not accepted yet"). The Estimate
-   view reads only `accepted` jobs, and it is also embedded in the Admin
-   panel (Estimate tab) — same data, one panel for Faraz.
+3. The job now appears in the Admin panel under that driver's name with its
+   pay, date and time — in the Estimate tab (the Estimate view is embedded
+   in Admin; there is no standalone `/estimate` portal) and in the Jobs tab
+   as "Accepted by <name>" (open jobs show "Not accepted yet"). The
+   Estimate view reads only `accepted` jobs.
 4. Faraz can also add jobs directly in Estimate (`POST /api/jobs` with
    `status: "accepted", source: "manual"` and a driver); those never pass
    through the Driver Portal. Seed jobs load the same way (`source: "seed"`).
+5. Chat: a driver opens Contact Us in the Drivers tab and sends a message
+   (`POST /api/messages`, sender `driver`); it appears in the Admin
+   panel's Messages section — ALL drivers listed, with a notification badge
+   on any driver with unread messages. Faraz taps the driver, the thread
+   opens (which marks the driver's messages read — their status flips from
+   "Sent" to "View" in the driver's chat), and replies (`POST
+   /api/messages` with the admin PIN, sender `admin`). Both sides see the
+   full conversation; a driver only ever sees their own thread. The chat
+   views poll (driver every 10s, admin thread every 10s, threads list every
+   15s) so new messages appear without reloading. While the admin panel is
+   open, a new driver message also plays a short two-tone "tun" ding
+   (Web Audio, no audio file) — only when the unread count rises, never on
+   every poll; a Sound On/Off toggle sits in the admin header (remembered
+   on the device). Sound needs a first tap on the page first (browser rule).
 
 ## Frontend notes
 - `VITE_API_URL` is the only backend setting. No Google Maps anywhere.
@@ -107,21 +130,30 @@ type Week = { weekStart: string; weekEnd: string; label: string; jobCount: numbe
 - The `$0` job (Tahir, Kingsgrove) is real and must render as `$0`, not hidden.
 - The Admin post form has no driver field — just date, time, pickup,
   drop-off, suburb, pay and "Additional note". The Admin panel is tabbed
-  (Post Job · Drivers · Jobs · Estimate) and the Estimate view is embedded
-  there; `/estimate` still works on its own.
+  (Post Job · Drivers · Jobs · Estimate · Messages) and the Estimate view
+  is embedded there; there is no standalone `/estimate` route (an old link
+  redirects to `/admin`).
 - Every job list shows who accepted it ("Accepted by <name>") or
   "Not accepted yet" on open jobs, and the pickup time where set.
 - The Drivers tab starts with a small login (name + personal PIN — Faraz
   sets each PIN in the Admin Drivers tab and gives it to the driver
-  personally). Accept uses the logged-in driver. Black & gold throughout;
-  Admin and Drivers look distinct but in the same family. Mobile-first at
-  375px: tab row scrolls, tables scroll inside their card, Accept buttons
-  are 48px tall.
+  personally). Accept uses the logged-in driver. The driver menu bar has
+  Open Jobs / My Jobs / Contact Us (chat with Faraz). Black & gold
+  throughout; Admin and Drivers look distinct but in the same family.
+  Mobile-first at 375px: tab row scrolls, tables scroll inside their card,
+  Accept buttons are 48px tall.
 - The home page (`/`) is a clean landing: just two big options, Admin and
   Driver. Driver goes to the driver login; Admin goes to the admin panel
-  (ADMIN_PIN gate). `/estimate` still works on its own.
+  (ADMIN_PIN gate). TWO portals only — `/admin` and `/driver`. Estimate
+  lives only as a tab inside the admin panel; an old `/estimate` link
+  redirects to `/admin`.
 - In the Admin Drivers tab, every driver row has a PIN box in front of it:
   the current login PIN is shown next to the driver, with an input and a
   Set PIN button to set or change it (Clear removes it). That box is the
   only place driver PINs are managed — Faraz sends each driver their name +
   PIN himself, personally; the system sends no SMS or email.
+- The Admin panel has a Messages tab: ALL drivers listed, a notification
+  badge on any driver with unread messages, tap a driver to open the
+  two-way chat and reply. The driver's own messages show "Sent" until
+  Faraz opens the thread, then "View" (read receipt, from the messages
+  table's read flag).

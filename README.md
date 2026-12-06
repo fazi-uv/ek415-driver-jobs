@@ -1,23 +1,23 @@
-# EK415 Driver Jobs — Three-Portal System
+# EK415 Driver Jobs — Two-Portal System
 
-One app, one shared database, three portals for Faraz's EK415 driver jobs in Sydney.
+One app, one shared database, two portals for Faraz's EK415 driver jobs in Sydney.
 
 | Portal | Route | Who | What |
 |---|---|---|---|
-| **Admin Portal** | `/admin` | Faraz only (PIN) | Four tabs — Post Job, Drivers, Jobs, Estimate (full pay summary embedded). Add drivers, post jobs (no driver at post time), week-wise view of all jobs showing who accepted each one |
-| **Drivers Job Portal** | `/driver` | Drivers only | Login with name + personal PIN (set by Faraz in Admin), then the open board: all posted jobs, **Accept** any of them |
-| **Estimate Portal** | `/estimate` | Faraz | Accepted jobs under each driver's name with pay, date and time, daily/weekly/grand totals, Owed/Paid, settle balance — plus manual add |
+| **Admin Portal** | `/admin` | Faraz only (PIN) | Five tabs — Post Job, Drivers, Jobs, Estimate (full pay summary embedded), Messages (all drivers, chat with any driver). Add drivers, post jobs (no driver at post time), week-wise view of all jobs showing who accepted each one |
+| **Drivers Job Portal** | `/driver` | Drivers only | Login with name + personal PIN (set by Faraz in Admin), then the open board: all posted jobs, **Accept** any of them; My Jobs; Contact Us (two-way chat with Faraz) |
 
-The home page (`/`) is a clean landing: just two big options, **Admin** and **Driver**. Driver goes to the driver login; Admin goes to the admin panel (ADMIN_PIN gate).
+The home page (`/`) is a clean landing: just two big options, **Admin** and **Driver**. Estimate lives ONLY as a tab inside the Admin panel — there is no standalone `/estimate` portal (an old link redirects to `/admin`).
 
 ## The flow (automatic, no copying between portals)
 1. Faraz posts a job in **Admin** (date + time, pickup, drop-off, suburb, pay, additional note — no driver chosen) → it appears on the **open board** in the **Drivers Job Portal** as "Not accepted yet".
-2. A driver logs in on the Drivers tab (name + the personal PIN Faraz gave them) and taps **Accept** on any open job → the job leaves the board and lands in the **Estimate Portal** under that driver's name, with its pay, date and time — and in Admin → Jobs as "Accepted by <name>".
-3. Faraz can also add jobs directly in **Estimate** (manual add) — those are already-done work, so they appear in the totals immediately and never go through the Driver Portal. The same Estimate view is embedded in the Admin panel (Estimate tab); `/estimate` still works on its own.
+2. A driver logs in on the Drivers tab (name + the personal PIN Faraz gave them) and taps **Accept** on any open job → the job leaves the board and lands in the **Admin panel → Estimate tab** under that driver's name, with its pay, date and time — and in Admin → Jobs as "Accepted by <name>".
+3. Faraz can also add jobs directly in **Estimate** (manual add) — those are already-done work, so they appear in the totals immediately and never go through the Driver Portal.
+4. Chat: a driver opens **Contact Us** in the Drivers tab and messages Faraz; in **Admin → Messages** all drivers are listed, the messaging driver shows a notification badge, Faraz taps the driver and replies in the chat. The driver's own messages show "Sent" until Faraz opens the thread, then "View". A new driver message while the admin panel is open plays a short "tun" ding (Sound On/Off toggle in the admin header).
 
 ## Stack — and why
-- **Frontend:** React + Vite (`frontend/`), one app with three sections, black & gold like the current Estimate Portal. Hosted on **Cloudflare Pages** (one domain, three routes).
-- **Backend:** Cloudflare **Worker** (`backend/src/index.js`, plain Node-style JavaScript, zero dependencies) + **D1** (one shared SQLite database). Chosen over a Node backend on Render because Faraz already chose Cloudflare hosting, D1 is the single shared database all three portals read/write, and Workers never sleep — Render Free sleeps after inactivity, which would break the Driver Portal when a driver opens it at odd hours. The Worker uses Node-compatible JavaScript; the team can later move the same code to a Node server if ever needed.
+- **Frontend:** React + Vite (`frontend/`), one app with two sections, black & gold like the current Estimate view. Hosted on **Cloudflare Pages** (one domain, two routes).
+- **Backend:** Cloudflare **Worker** (`backend/src/index.js`, plain Node-style JavaScript, zero dependencies) + **D1** (one shared SQLite database). Chosen over a Node backend on Render because Faraz already chose Cloudflare hosting, D1 is the single shared database both portals read/write, and Workers never sleep — Render Free sleeps after inactivity, which would break the Driver Portal when a driver opens it at odd hours. The Worker uses Node-compatible JavaScript; the team can later move the same code to a Node server if ever needed.
 - **Suburb suggestions:** OpenStreetMap Nominatim, proxied through the Worker (`GET /api/suburbs?q=`). Faraz's Google Maps key is browser-restricted and does not work server-side, so it is **not** used here.
 - **Repo:** one GitHub repo, suggested name `ek415-driver-jobs` under `fazi-uv` (see `DEPLOY.md` — creating the repo needs Faraz's browser; the GitHub connector cannot create repos).
 
@@ -41,7 +41,7 @@ ek415-driver-system/
 │   ├── seed.sql         # generated — 16 drivers + 46 jobs
 │   ├── .dev.vars.example
 │   └── src/index.js     # the whole API, zero dependencies
-└── frontend/            # React + Vite app (/admin, /driver, /estimate)
+└── frontend/            # React + Vite app (/admin, /driver)
 ```
 
 ## Seed data (Week One, Mon 30 Nov – Sun 6 Dec 2026)
@@ -60,8 +60,8 @@ node scripts/test-db.mjs       # schema + seed + post → accept → estimate �
 - Driver PINs are stored in plain text in D1 (`drivers.pin`) so Faraz can see them in the Admin panel; they are only ever returned to a request carrying a valid admin PIN. Open reads never include them.
 
 ## Decisions Faraz should confirm
-1. **One domain, three routes** (`/admin`, `/driver`, `/estimate`) — not three separate domains. Cheaper, one deploy, and the shared database is what connects them, not the domain.
+1. **One domain, two routes** (`/admin`, `/driver`) — not two separate domains. Cheaper, one deploy, and the shared database is what connects them, not the domain.
 2. **Workers + D1 instead of Node on Render** — see "Stack" above. No extra monthly cost on Cloudflare's free tier at this scale.
 3. **Admin PIN (not full accounts)** for v1; drivers log in with a personal PIN set by Faraz.
-4. **Estimate Portal stays open** (no login) in v1, like the current portal. Add the admin PIN gate to it later if he wants.
+4. **Estimate lives inside the Admin panel** (PIN-gated with it) — there is no separate Estimate portal or login for it.
 5. **Week labels** are automatic: the earliest week in the DB is Week One, next is Week Two, and so on — each labelled with its Monday–Sunday range.

@@ -22,6 +22,15 @@ export function fmtDay(iso) {
   return dt.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })
 }
 
+/** ISO timestamp -> "Mon 30 Nov, 2:15 pm" (message timestamps). */
+export function fmtDateTime(iso) {
+  if (!iso) return ''
+  const dt = new Date(iso)
+  if (Number.isNaN(dt.getTime())) return iso
+  return dt.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }) +
+    ', ' + dt.toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' })
+}
+
 /** "30 Nov – 6 Dec 2026" for a Mon–Sun week. */
 export function fmtWeekRange(weekStart, weekEnd) {
   if (!weekStart || !weekEnd) return ''

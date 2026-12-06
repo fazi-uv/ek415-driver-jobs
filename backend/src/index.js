@@ -1,5 +1,6 @@
 // EK415 Driver Jobs API — Cloudflare Worker + D1.
-// One shared database for the Admin Portal, Drivers Job Portal and Estimate Portal.
+// One shared database for the Admin Portal and Drivers Job Portal.
+// (Estimate lives only as a tab inside the Admin panel.)
 // Plain Node-style JavaScript, zero dependencies. See API.md for the contract.
 
 const WORDS = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten',
@@ -92,6 +93,16 @@ function jobOut(row) {
     status: row.status, paymentStatus: row.payment_status, source: row.source,
     weekStart: row.week_start, createdAt: row.created_at,
     acceptedAt: row.accepted_at, settledAt: row.settled_at,
+  };
+}
+
+// Driver ↔ admin chat message. senderRole 'driver' | 'admin'. isRead is a
+// boolean in the API: a message counts as read once the other side opened
+// the thread (admin reads driver messages, driver reads admin replies).
+function messageOut(row) {
+  return {
+    id: row.id, driverId: row.driver_id, senderRole: row.sender_role,
+    body: row.body, createdAt: row.created_at, isRead: row.is_read === 1,
   };
 }
 
@@ -234,6 +245,78 @@ async function route(request, env, url) {
         WHERE driver_id = ? AND status = 'accepted' AND payment_status = 'owed'`
     ).bind(settledAt, driverId).run();
     return json({ driverId, settledCount: owed.n, settledTotal: toDollars(owed.total_cents) });
+  }
+
+  // ---- Driver ↔ admin chat (Contact Us) -----------------------------------
+  // One thread per driver. The driver sends from the Drivers tab (Contact
+  // Us); Faraz replies from the Admin panel's Inbox tab. Both sides see the
+  // full conversation. The sender is decided by the request: a valid admin
+  // PIN sends as 'admin', anything else sends as 'driver'. No chat between
+  // drivers — a driver only ever sees their own thread.
+  if (seg[1] === 'messages') {
+    // POST /api/messages — send a message in a driver's thread.
+    if (seg.length === 2 && method === 'POST') {
+      const body = await readBody(request);
+      if (!body) return err('Invalid JSON body');
+      const driverId = typeof body.driverId === 'string' ? body.driverId : '';
+      const text = typeof body.body === 'string' ? body.body.trim()
+        : typeof body.message === 'string' ? body.message.trim() : '';
+      if (!driverId) return err('Driver is required — log in first');
+      if (!text) return err('Write a message first');
+      if (text.length > 2000) return err('Message is too long (max 2000 characters)');
+      const driver = await db.prepare('SELECT id, name FROM drivers WHERE id = ?').bind(driverId).first();
+      if (!driver) return err('Driver not found', 404);
+      const senderRole = isAdmin(request, env) ? 'admin' : 'driver';
+      const id = crypto.randomUUID();
+      await db.prepare(
+        'INSERT INTO messages (id, driver_id, sender_role, body, created_at, is_read) VALUES (?, ?, ?, ?, ?, 0)'
+      ).bind(id, driver.id, senderRole, text, now()).run();
+      const row = await db.prepare('SELECT * FROM messages WHERE id = ?').bind(id).first();
+      return json({ message: messageOut(row) }, 201);
+    }
+    // GET /api/messages?driverId=... — one driver's thread, oldest first.
+    // Open for the driver; admin (PIN) can read any thread.
+    // GET /api/messages (no driverId) — admin-only: ALL drivers with their
+    // chat stats (last message, unread count) for the Messages section.
+    if (seg.length === 2 && method === 'GET') {
+      const driverId = url.searchParams.get('driverId');
+      if (driverId) {
+        const driver = await db.prepare('SELECT id FROM drivers WHERE id = ?').bind(driverId).first();
+        if (!driver) return err('Driver not found', 404);
+        const { results } = await db.prepare(
+          'SELECT * FROM messages WHERE driver_id = ? ORDER BY created_at ASC, rowid ASC'
+        ).bind(driverId).all();
+        return json({ messages: results.map(messageOut) });
+      }
+      const auth = requireAdmin(request, env);
+      if (auth) return auth;
+      // The Messages section lists ALL drivers — not just ones who messaged.
+      // Drivers with unread messages carry the notification (unreadCount);
+      // drivers with no messages yet show lastBody null and messageCount 0.
+      const { results } = await db.prepare(
+        `SELECT d.id AS driverId, d.name AS driverName,
+           (SELECT body FROM messages WHERE driver_id = d.id ORDER BY created_at DESC, rowid DESC LIMIT 1) AS lastBody,
+           (SELECT created_at FROM messages WHERE driver_id = d.id ORDER BY created_at DESC, rowid DESC LIMIT 1) AS lastAt,
+           COALESCE(SUM(CASE WHEN m.sender_role = 'driver' AND m.is_read = 0 THEN 1 ELSE 0 END), 0) AS unreadCount,
+           COUNT(m.id) AS messageCount
+         FROM drivers d LEFT JOIN messages m ON m.driver_id = d.id
+         GROUP BY d.id, d.name ORDER BY lastAt DESC, d.name ASC`
+      ).all();
+      const unreadTotal = results.reduce((n, t) => n + (t.unreadCount || 0), 0);
+      return json({ threads: results, unreadCount: unreadTotal });
+    }
+    // POST /api/messages/:driverId/read — mark a thread read.
+    // With an admin PIN it marks the DRIVER's messages read (Faraz read
+    // them); without one it marks the ADMIN's replies read (the driver read
+    // them). Marking read never leaks a message — it only flips the flag.
+    if (seg.length === 4 && seg[3] === 'read' && method === 'POST') {
+      const driverId = seg[2];
+      const role = isAdmin(request, env) ? 'driver' : 'admin';
+      await db.prepare(
+        'UPDATE messages SET is_read = 1 WHERE driver_id = ? AND sender_role = ? AND is_read = 0'
+      ).bind(driverId, role).run();
+      return json({ ok: true });
+    }
   }
 
   // ---- Jobs: list / create -------------------------------------------------

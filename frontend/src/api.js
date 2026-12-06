@@ -96,4 +96,18 @@ export const api = {
   // itself is never stored in the browser — only the driver's identity.
   loginDriver: (name, pin) =>
     request('/api/drivers/login', { method: 'POST', body: { name, pin } }).then((d) => d.driver),
+
+  // --- Driver ↔ admin chat (Contact Us) — one thread per driver ---
+  // Driver sends (open, logged-in driver); admin replies with the admin
+  // PIN (same endpoint — the PIN decides the sender role). A driver only
+  // ever reads their own thread.
+  sendMessage: (driverId, body) =>
+    request('/api/messages', { method: 'POST', body: { driverId, body } }).then((d) => d.message),
+  sendAdminReply: (driverId, body) =>
+    request('/api/messages', { method: 'POST', body: { driverId, body }, pin: true }).then((d) => d.message),
+  getThread: (driverId, admin = false) =>
+    request(`/api/messages?driverId=${encodeURIComponent(driverId)}`, admin ? { pin: true } : {}).then((d) => d.messages),
+  listThreads: () => request('/api/messages', { pin: true }),
+  markThreadRead: (driverId, admin = false) =>
+    request(`/api/messages/${driverId}/read`, { method: 'POST', body: {}, ...(admin ? { pin: true } : {}) }),
 }

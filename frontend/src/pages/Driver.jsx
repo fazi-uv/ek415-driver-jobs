@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, getDriverLogin, setDriverLogin } from '../api.js'
-import { fmtMoney, fmtDay, fmtWeekRange, groupByDay, sumPay } from '../lib.js'
+import { fmtMoney, fmtDateTime, fmtDay, fmtWeekRange, groupByDay, sumPay } from '../lib.js'
 import { WeekPicker } from './Admin.jsx'
 
 // /driver — Drivers Job Portal (drivers only).
@@ -11,8 +11,13 @@ import { WeekPicker } from './Admin.jsx'
 // with a Switch option. The PIN itself is never stored in the browser.
 // OPEN BOARD: all posted jobs show here for every driver — not filtered by
 // driver. The logged-in driver taps Accept on any open job; it leaves the
-// board and appears under their name in the Estimate Portal (and in Admin),
-// with its pay. Drivers cannot edit pay or any job field — Accept only.
+// board and appears under their name in the Estimate tab of the Admin panel
+// (and in Admin → Jobs), with its pay. Drivers cannot edit pay or any job
+// field — Accept only.
+// CONTACT US: a full chat tab — the logged-in driver sees their whole
+// conversation with Faraz and sends messages from the input at the bottom.
+// Faraz replies from the Admin panel's Inbox tab. One thread per driver:
+// a driver only ever sees their own conversation, never other drivers'.
 export default function DriverPage() {
   const [drivers, setDrivers] = useState([])
   const [login, setLogin] = useState(() => getDriverLogin())
@@ -27,11 +32,16 @@ export default function DriverPage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [acceptingId, setAcceptingId] = useState(null)
-  const [view, setView] = useState('board') // 'board' = open jobs, 'mine' = my accepted jobs
+  const [view, setView] = useState('board') // 'board' = open jobs, 'mine' = my accepted jobs, 'contact' = message Faraz
+  const [contactText, setContactText] = useState('')
+  const [sendingContact, setSendingContact] = useState(false)
+  const [thread, setThread] = useState([])
+  const [threadLoading, setThreadLoading] = useState(false)
 
   const VIEWS = [
     { id: 'board', label: 'Open Jobs' },
     { id: 'mine', label: 'My Jobs' },
+    { id: 'contact', label: 'Contact Us' },
   ]
 
   const driverId = login?.id || ''
@@ -123,7 +133,7 @@ export default function DriverPage() {
       const updated = await api.acceptJob(job.id, driverId)
       setPosted((js) => js.filter((j) => j.id !== job.id))
       setAccepted((js) => [...js, updated].sort((a, b) => (a.date < b.date ? -1 : 1)))
-      setNotice(`Accepted — ${job.suburb} ${fmtMoney(job.pay)} is now under your name in the Estimate Portal.`)
+      setNotice(`Accepted — ${job.suburb} ${fmtMoney(job.pay)} is now under your name in the Admin panel.`)
     } catch (err) {
       setError(err.status === 409 ? 'That job was already accepted by someone else.' : err.message)
     } finally {
@@ -131,7 +141,63 @@ export default function DriverPage() {
     }
   }
 
+  // Contact Us chat: load the driver's own thread when the tab opens and
+  // refresh it every 10 seconds while it stays open, so Faraz's replies
+  // appear without the driver having to reload. Opening the tab marks
+  // Faraz's replies as read.
+  useEffect(() => {
+    if (view !== 'contact' || !driverId) {
+      setThread([])
+      return
+    }
+    let cancelled = false
+    let timer = null
+    async function load() {
+      setThreadLoading(true)
+      try {
+        const ms = await api.getThread(driverId)
+        if (!cancelled) setThread(ms)
+      } catch (err) {
+        if (!cancelled) setError(err.message)
+      } finally {
+        if (!cancelled) setThreadLoading(false)
+      }
+    }
+    load()
+    api.markThreadRead(driverId).catch(() => {})
+    timer = setInterval(() => {
+      api
+        .getThread(driverId)
+        .then((ms) => !cancelled && setThread(ms))
+        .catch(() => {})
+    }, 10000)
+    return () => {
+      cancelled = true
+      if (timer) clearInterval(timer)
+    }
+  }, [view, driverId])
+
   const driver = drivers.find((d) => d.id === driverId)
+
+  async function sendContact(e) {
+    e.preventDefault()
+    setError('')
+    if (!driverId) {
+      setError('Log in above first, then send a message.')
+      return
+    }
+    if (!contactText.trim()) return setError('Write a message first.')
+    setSendingContact(true)
+    try {
+      const sent = await api.sendMessage(driverId, contactText.trim())
+      setThread((ms) => [...ms, sent])
+      setContactText('')
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSendingContact(false)
+    }
+  }
   const selectedWeek = weeks.find((w) => w.weekStart === week)
   const owed = sumPay(accepted.filter((j) => j.paymentStatus === 'owed'))
   const acceptedGroups = groupByDay(accepted)
@@ -142,7 +208,7 @@ export default function DriverPage() {
       <h2>Drivers Job Portal</h2>
       <p className="muted">
         Log in with your name and the personal PIN Faraz gave you, then accept any open job. Accepted jobs move to
-        your name in the Estimate Portal. You cannot change pay or any job details.
+        your name in the Admin panel. You cannot change pay or any job details.
       </p>
       {error && <p className="error">{error}</p>}
       {notice && <p className="notice">{notice}</p>}
@@ -331,7 +397,55 @@ export default function DriverPage() {
         </div>
       )}
 
-      {/* Mobile bottom bar: same two sections, fixed at the bottom so drivers
+      {view === 'contact' && (
+        <div className="card chat-card">
+          <h3>Contact Us</h3>
+          {!login ? (
+            <p className="muted">Log in above to chat with Faraz.</p>
+          ) : (
+            <>
+              <p className="muted small">Your conversation with Faraz — only you and Faraz see it.</p>
+              {threadLoading && thread.length === 0 ? (
+                <p className="muted">Loading conversation…</p>
+              ) : thread.length === 0 ? (
+                <p className="muted">No messages yet — say hello below.</p>
+              ) : (
+                <ul className="chat-list">
+                  {thread.map((m) => (
+                    <li key={m.id} className={m.senderRole === 'driver' ? 'chat-msg me' : 'chat-msg them'}>
+                      <span className="chat-who">{m.senderRole === 'driver' ? 'You' : 'Faraz'}</span>
+                      <span className="chat-body">{m.body}</span>
+                      <span className="chat-time">{fmtDateTime(m.createdAt)}</span>
+                      {/* Read receipt — driver's own messages only: "Sent"
+                          until Faraz opens the thread, then "View". The
+                          thread refreshes every 10s, so the status flips
+                          without reloading. */}
+                      {m.senderRole === 'driver' && (
+                        <span className="chat-status">{m.isRead ? 'View' : 'Sent'}</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <form className="chat-input" onSubmit={sendContact}>
+                <input
+                  type="text"
+                  value={contactText}
+                  onChange={(e) => setContactText(e.target.value)}
+                  placeholder="Type a message to Faraz…"
+                  maxLength={2000}
+                  required
+                />
+                <button type="submit" className="btn btn-gold" disabled={sendingContact}>
+                  {sendingContact ? 'Sending…' : 'Send'}
+                </button>
+              </form>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Mobile bottom bar: same three sections, fixed at the bottom so drivers
           can switch one-handed without scrolling back up. On phones the top
           tab row hides and this bar takes over (see index.css). */}
       <nav className="bottombar" aria-label="Driver sections">

@@ -38,19 +38,27 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
 1. `curl <worker-url>/api/health` → `{ "ok": true, "db": "d1", ... }`.
 2. `curl <worker-url>/api/estimate?week=2026-11-30` → grandTotal `3305`,
    jobCount `46`, 16 drivers, Ghuman first at `$485`.
-3. Open the Pages site → `/estimate` shows Week One, $3,305.
-4. `/admin`: PIN gate appears; wrong PIN is rejected; the panel has four tabs
-   (Post Job · Drivers · Jobs · Estimate) and the Estimate tab embeds the
+3. Open the Pages site → `/` shows the clean landing (Admin / Driver only).
+4. `/admin`: PIN gate appears; wrong PIN is rejected; the panel has five tabs
+   (Post Job · Drivers · Jobs · Estimate · Messages) and the Estimate tab embeds the
    full pay summary. With the PIN, posting a test job (date + time, pickup,
    drop-off, suburb, pay, note — no driver) works and the job appears on
    the open board in `/driver` as "Not accepted yet".
 5. `/driver`: login with name + the personal PIN Faraz set for that driver
    (Admin → Drivers tab), then Accept the test job → it leaves the board and
-   appears in `/estimate` under that driver, and in Admin → Jobs as
+   appears in Admin → Estimate under that driver, and in Admin → Jobs as
    "Accepted by <name>" with its pay and time. Then delete the test job
    from Admin.
-6. `/estimate`: manual Add Job works and the total updates; Owed/Paid toggle
-   and Settle work.
+6. Chat: in `/driver` (logged in) send a test message from Contact Us → in
+   `/admin` → Messages the driver shows a notification badge; tap the
+   driver, the thread opens (the driver's message flips to "View" in their
+   chat) and reply from the panel → the reply appears in the driver's
+   Contact Us tab. Delete the test messages from D1 afterwards (no delete
+   endpoint in v1). A new driver message while the admin panel is open
+   plays a short "tun" ding (after a first tap on the page); the Sound
+   On/Off toggle is in the admin header.
+7. `/estimate` redirects to `/admin` — there is no standalone Estimate
+   portal (two portals only: Admin + Driver).
 
 ## Schema changes applied to the live D1 (Dec 2026 — already done)
 - `jobs.driver_id` is now NULLABLE (open board: a posted job has no driver
@@ -64,6 +72,9 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
   panel; NULL = no PIN set yet). Also in `backend/schema.sql`. The old
   open `POST /api/drivers/register` endpoint was removed; driver login is
   now `POST /api/drivers/login` (name + PIN). See API.md.
+- `messages` table added (`CREATE TABLE IF NOT EXISTS messages` + index —
+  driver ↔ admin chat: `driver_id`, `sender_role` driver/admin, `body`,
+  `created_at`, `is_read`). Also in `backend/schema.sql`. See API.md.
 - Do NOT re-run any of these migrations on the live DB — all are already
   applied (verified: still 16 drivers, 46 jobs, $3,305 after each step).
 

@@ -347,6 +347,8 @@ label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; c
   .page-admin .tab-bar, .page-driver .tab-bar { display: none; }
   main { padding-bottom: 6rem; }
   .footer { padding-bottom: 6rem; }
+  /* Five admin sections share the bar — slightly smaller labels fit. */
+  .bottombar button { font-size: 0.85rem; }
 }
 
 /* --- Landing page: just two big options, nothing else --- */
@@ -395,3 +397,69 @@ label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; c
   .pin-box input { flex: 1 1 100%; width: 100%; }
 }
 
+
+/* --- Unread badge (Messages tab + bottom bar + driver rows) --- */
+.tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.3rem;
+  margin-left: 0.35rem;
+  background: var(--gold);
+  color: #0c0906;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1;
+  vertical-align: middle;
+}
+.bottombar .tab-badge { min-width: 1.1rem; height: 1.1rem; font-size: 0.7rem; }
+
+/* --- Admin page-head actions (sound toggle + PIN bar) --- */
+.page-head-actions { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+
+/* --- Chat (Driver Contact Us + Admin Messages thread) --- */
+.chat-list { list-style: none; margin: 0 0 1rem; padding: 0; display: flex; flex-direction: column; gap: 0.6rem; }
+.chat-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  max-width: 85%;
+  padding: 0.6rem 0.8rem;
+  border-radius: 12px;
+  background: var(--black-3);
+  border: 1px solid var(--border);
+}
+.chat-msg.me { align-self: flex-end; background: var(--gold-soft); border-color: var(--gold); }
+.chat-msg.them { align-self: flex-start; }
+.chat-who { font-size: 0.75rem; font-weight: 800; color: var(--gold-bright); }
+.chat-body { overflow-wrap: anywhere; white-space: pre-wrap; }
+.chat-time { font-size: 0.75rem; color: var(--muted); }
+/* Read receipt under the driver's own messages: "Sent" until Faraz opens
+   the thread, then "View". Small text below the bubble. */
+.chat-status { font-size: 0.7rem; color: var(--muted); text-align: right; }
+.chat-input { display: flex; gap: 0.5rem; }
+.chat-input input { flex: 1; min-width: 0; }
+.chat-view-head { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem; }
+
+/* --- Messages driver list (all drivers, tap one to open the chat) --- */
+.thread-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.thread-item {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.15rem;
+  width: 100%;
+  text-align: left;
+  background: var(--black-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  cursor: pointer;
+  padding: 0.75rem 0.9rem;
+}
+.thread-item:hover, .thread-item:focus-visible { border-color: var(--gold-bright); outline: none; }
+.thread-name { display: flex; align-items: center; gap: 0.4rem; }
+.thread-last { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
