@@ -104,6 +104,15 @@ main {
   color: var(--text);
   font-size: 1.35rem;
 }
+/* Admin header brand: gold EK monogram + EK415, the original login-hero
+   style at header size — header height unchanged, no glow. */
+.head-brand { display: inline-flex; align-items: center; gap: 0.55rem; min-width: 0; }
+.head-monogram {
+  width: 36px; height: 36px; flex-shrink: 0; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--gold); color: #111; font-weight: 800; font-size: 0.85rem; letter-spacing: 0.02em;
+}
+.head-brand-text { font-size: 1.15rem; font-weight: 800; letter-spacing: 0.14em; color: var(--text); }
 .screen-head-sub { margin: 0.1rem 0 0; color: var(--muted); font-size: 0.95rem; }
 .back-btn {
   width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%;
@@ -1330,9 +1339,10 @@ img, video, svg { max-width: 100%; }
   border-bottom: 1px solid var(--border);
 }
 
-/* (Header logo PNG removed 7 Dec 2026 at Faraz's correction — headers
-   are back to the original "Driver Jobs" title; the gold EK monogram
-   lives on the login hero.) */
+/* (Header logo PNG removed 7 Dec 2026 at Faraz's correction. The Admin
+   header now shows the gold EK monogram + EK415 in the original
+   login-hero style (7 Dec 2026 evening); the driver header keeps the
+   original "Driver Jobs" title.) */
 
 /* Classy glass frame (Fragrances In style): frosted glass, thin gold
    hairline, no glow. The whole Post a Job form lives inside this one

@@ -789,15 +789,17 @@ export default function AdminPage() {
 
   return (
     <section className="page page-admin">
-      {/* Screenshot header: DRIVER JOBS + gold F avatar (opens the profile
-          menu). The admin lock AND the message-sound toggle live ONLY in
-          the profile menu (avatar, top corner) — nothing else in the
-          header. (Faraz, 7 Dec 2026: the generated ek415-logo.png looked
-          bad — the header is back to the original "Driver Jobs" title
-          exactly as before update #6; the gold EK monogram stays on the
-          login hero.) */}
+      {/* Admin header: gold EK monogram + EK415 brand, the original style
+          from the login hero (Faraz, 7 Dec 2026 evening: where the header
+          said "Driver Jobs", EK415 should show instead). The F avatar
+          (opens the profile menu) stays as is. The admin lock AND the
+          message-sound toggle live ONLY in the profile menu (avatar, top
+          corner) — nothing else in the header. */}
       <div className="screen-head">
-        <h2 className="screen-head-title">Driver Jobs</h2>
+        <div className="head-brand">
+          <span className="head-monogram" aria-hidden="true">EK</span>
+          <span className="head-brand-text">EK415</span>
+        </div>
         <button
           type="button"
           className="avatar"
