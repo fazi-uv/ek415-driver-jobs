@@ -472,7 +472,8 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
     5 / $400 — all Owed). The Date/Time fix (10p/10r), admin delete
     sync (10t), in-chat Call buttons (10u), homepage "+ Add a Job" and
     the round + Post wiring are untouched — verified in the new live
-    bundle (JS index-A0iozz85.js, CSS index-BxOLngKh.css): "Daily
+    bundle (JS index-UJ04bI6L.js — Cloudflare build hash; CSS
+    index-BxOLngKh.css matches the local build exactly): "Daily
     breakdown — one table per day", "Week total · Grand total", "Print
     all jobs", "+ Add a Job", "Pick a driver", `post-round-btn` all
     present, zero "GNF", CSS has `aj-day-section`, `aj-week-total`,
@@ -480,7 +481,8 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
     still 46 jobs / $3,305 via the API after deploy. The Print tap
     itself needs Faraz's phone check (admin PIN session) — the button
     opens the browser print dialog / Save as PDF.
-    Commit <pending>, deployment <pending>.
+    Commit e274dc1d11df08a79b17287e7794c49052366695, deployment
+    a7dd6959-8812-41d8-8fb3-8f822ee0da68 (all stages success).
 11. `/estimate` redirects to `/admin` — there is no standalone Estimate
     portal (two portals only: Admin + Driver).
 
