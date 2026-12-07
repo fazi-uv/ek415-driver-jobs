@@ -735,7 +735,12 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
     a re-accept (409) adds no second message. Manual/chip-assigned jobs
     never pass through accept, so they post no message.
     Code commit 2ae8c429084c5b0f1d04c3dd9cafb6af441b0fa7, Worker
-    deployment TBD (API upload). No Pages deploy needed (backend only).
+    deployment via Cloudflare API (PUT workers/scripts, D1 binding
+    only — ADMIN_PIN and VAPID secrets untouched). Verified live by
+    reading the deployed script back from Cloudflare: 55,633 bytes,
+    contains `acceptMessageBody`, the conditional update
+    (`AND status = 'posted'`) and the message INSERT; health ok, Week
+    One still 46 jobs / $3,305. No Pages deploy needed (backend only).
 11. `/estimate` redirects to `/admin` — there is no standalone Estimate
     portal (two portals only: Admin + Driver).
 
