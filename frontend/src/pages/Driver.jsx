@@ -200,7 +200,13 @@ export default function DriverPage() {
     let cancelled = false
     async function load(first) {
       try {
-        const [p, a, ws, ms, postedAll, accAll] = await Promise.all([
+        // NOTE: this order must match the Promise.all array below exactly.
+        // accAll is 3rd — it was appended last by mistake (75c63c7), which
+        // shifted ws/ms/postedAll/accAll by one: the chat thread was read
+        // as the posted-jobs list, so every new chat message popped a
+        // false "New job posted" banner, and weeks/Earnings got the wrong
+        // lists too.
+        const [p, a, accAll, ws, ms, postedAll] = await Promise.all([
           api.listJobs({ week, status: 'posted' }),
           driverId ? api.listJobs({ week, status: 'accepted', driverId }) : Promise.resolve([]),
           // Earnings (all weeks) — refresh it on every poll too, so a job

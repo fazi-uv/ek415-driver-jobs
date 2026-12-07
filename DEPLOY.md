@@ -483,6 +483,39 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
     opens the browser print dialog / Save as PDF.
     Commit e274dc1d11df08a79b17287e7794c49052366695, deployment
     a7dd6959-8812-41d8-8fb3-8f822ee0da68 (all stages success).
+10w. False "New job posted" notification — root cause + fix (7 Dec
+    2026, evening — Faraz: "New Job Posted notification aa raha hai
+    even though maine koi new job post hi nahi ki"). Root cause: the
+    10t delete-sync change (75c63c7) inserted a new fetch as the 3rd
+    item of the driver poll's Promise.all but appended `accAll` LAST
+    in the destructure, so every variable from position 3 on shifted
+    by one: `ws` got the accepted-jobs list (not weeks), `ms` got the
+    weeks list (not the chat thread), `postedAll` got the CHAT THREAD
+    (not posted jobs), and `accAll` got the posted-jobs list (not
+    accepted jobs). So the new-job banner compared chat-message ids
+    against a message-id baseline — ANY new chat message (either
+    side) popped a banner titled "New job posted" with body
+    "undefined — $0" — and the real "New message from Faraz" banner
+    never fired (weeks have no senderRole). The same shift also made
+    the week pills render the driver's accepted jobs (Abdul Sami: 4
+    empty oval pills = his 4 accepted jobs, $260 owed) and Earnings
+    read the posted-jobs list. Fix is one line in `Driver.jsx`: the
+    destructure is now `[p, a, accAll, ws, ms, postedAll]`, matching
+    the Promise.all array order exactly (plus a comment so it is not
+    shifted again). Verified by parsing the fixed file (all 6
+    positions match) and by simulating the toast logic: first load
+    fires nothing, a chat message fires nothing, a genuinely new
+    posted job fires exactly one banner, a repeat poll re-fires
+    nothing, re-login fires nothing. Live data confirms no job was
+    created since the seed (all 46 jobs created_at 2026-12-06T12:00Z,
+    0 posted jobs) — the notification was purely this frontend bug,
+    not a backend/push issue. Date/Time fix (10p/10r), Print (10s/10v),
+    delete sync (10t), in-chat Call buttons (10u), homepage "+ Add a
+    Job" and the round + Post wiring are untouched. Week One still 46
+    jobs / $3,305 via the API after deploy. Final check needs Faraz's
+    phone: send a chat message and confirm NO "New job posted"
+    banner appears; post a real job and confirm exactly one appears.
+    Commit <pending>, deployment <pending>.
 11. `/estimate` redirects to `/admin` — there is no standalone Estimate
     portal (two portals only: Admin + Driver).
 
