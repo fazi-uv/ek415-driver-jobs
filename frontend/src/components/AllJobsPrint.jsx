@@ -9,20 +9,23 @@ import { fmtMoney, fmtDay, fmtTime12, fmtDate, todayISO } from '../lib.js'
 // afterprint (which also fires when the user cancels the dialog).
 // Brand is EK415 (gold EK monogram + "EK415 Driver Jobs").
 // Data is always real, for the week open in All Jobs — nothing sample,
-// nothing hardcoded. Daily totals, the week total and every driver's
-// total all come from the same jobs, so they reconcile: the day totals
+// nothing hardcoded. Daily tables, the week total and every driver's
+// total all come from the same jobs, so they reconcile: the day tables
 // add up to the week total, and the driver sections (+ any jobs not
-// accepted yet) add up to the same week total. Every driver section
-// starts with its own at-a-glance column — Jobs performed, Total
-// earned, Paid, Still owed — so one look shows how many jobs that
-// driver did and how much they earned, and below it the section lists
-// each of that driver's jobs (date, route, suburb, amount) with the
-// driver's total underneath (Faraz, 7 Dec 2026). Fulfilled state shows
-// as "JNF" (Job not fulfilled), never "GNF".
+// accepted yet) add up to the same week total. Every day of the week
+// gets its own table — Day | Suburb | Amount, then that day's total
+// below (Faraz, 7 Dec 2026). Every driver section starts with its own
+// at-a-glance column — Jobs performed, Total earned, Paid, Still owed —
+// so one look shows how many jobs that driver did and how much they
+// earned, and below it the section lists each of that driver's jobs
+// (date, route, suburb, amount) with the driver's total underneath
+// (Faraz, 7 Dec 2026). Fulfilled state shows as "JNF" (Job not
+// fulfilled), never "GNF".
 //
 // report = {
 //   weekLabel, weekRange, jobCount, weekTotal,
-//   dayGroups: [{ date, jobs, total }],
+//   dayTables: [{ date, jobs: [{ id, date, time, pickup, dropoff,
+//     suburb, pay, paymentStatus, fulfilled }], total }],
 //   driverSections: [{ name, suburb, jobs: [{ id, date, time, pickup,
 //     dropoff, suburb, pay, paymentStatus, fulfilled }], total,
 //     paidTotal, owedTotal }],
@@ -77,39 +80,60 @@ export default function AllJobsPrint({ report, onDone }) {
         </div>
       </div>
 
-      <h2 className="aj-h">Daily totals</h2>
-      <table className="aj-table">
-        <thead>
-          <tr>
-            <th>Day</th>
-            <th>Jobs</th>
-            <th className="money">Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          {report.dayGroups.length === 0 ? (
-            <tr>
-              <td colSpan={3}>No jobs in this week.</td>
-            </tr>
-          ) : (
-            report.dayGroups.map((g) => (
-              <tr key={g.date}>
-                <td>{fmtDay(g.date)}</td>
-                <td>{g.jobs}</td>
-                <td className="money">{fmtMoney(g.total)}</td>
-              </tr>
-            ))
-          )}
-        </tbody>
-        <tfoot>
-          <tr>
-            <td colSpan={2}>
-              Week total · {report.jobCount} job{report.jobCount !== 1 ? 's' : ''}
-            </td>
-            <td className="money">{fmtMoney(report.weekTotal)}</td>
-          </tr>
-        </tfoot>
-      </table>
+      {/* One table per day (Faraz, 7 Dec 2026): first the Day, then the
+          Suburb the job went to, then the Amount — and below the jobs
+          that day's total. Every day of the week gets its own table,
+          even a day with no jobs ($0). The day tables add up to the
+          week total below. */}
+      <h2 className="aj-h">Daily breakdown — one table per day</h2>
+      {(report.dayTables || []).length === 0 ? (
+        <p>No jobs in this week.</p>
+      ) : (
+        report.dayTables.map((g) => (
+          <section className="aj-day-section" key={g.date}>
+            <h3 className="aj-day-head">
+              <span>{fmtDay(g.date)}</span>
+              <span>
+                {g.jobs.length} job{g.jobs.length !== 1 ? 's' : ''} · {fmtMoney(g.total)}
+              </span>
+            </h3>
+            <table className="aj-table">
+              <thead>
+                <tr>
+                  <th>Day</th>
+                  <th>Suburb</th>
+                  <th className="money">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {g.jobs.length === 0 ? (
+                  <tr>
+                    <td>{fmtDay(g.date)}</td>
+                    <td>No jobs this day.</td>
+                    <td className="money">{fmtMoney(0)}</td>
+                  </tr>
+                ) : (
+                  g.jobs.map((j) => (
+                    <tr key={j.id}>
+                      <td>{fmtDay(j.date)}</td>
+                      <td>{j.suburb || j.dropoff || '—'}</td>
+                      <td className="money">{fmtMoney(j.pay)}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colSpan={2}>
+                    {fmtDay(g.date)} total · {g.jobs.length} job{g.jobs.length !== 1 ? 's' : ''}
+                  </td>
+                  <td className="money">{fmtMoney(g.total)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </section>
+        ))
+      )}
 
       <h2 className="aj-h">Driver totals</h2>
       <table className="aj-table">
@@ -306,9 +330,36 @@ export default function AllJobsPrint({ report, onDone }) {
         </section>
       )}
 
+      {/* Per-week total and grand total (Faraz, 7 Dec 2026): the day
+          tables and the driver tables above both add up to this. */}
+      <h2 className="aj-h">Week total</h2>
+      <div className="aj-week-total">
+        <div>
+          <span>Jobs this week</span>
+          <strong>{report.jobCount}</strong>
+        </div>
+        <div>
+          <span>Week total · Grand total</span>
+          <strong>{fmtMoney(report.weekTotal)}</strong>
+        </div>
+        <div>
+          <span>Paid</span>
+          <strong>{fmtMoney(report.driverSections.reduce((s, x) => s + x.paidTotal, 0))}</strong>
+        </div>
+        <div>
+          <span>Still owed</span>
+          <strong>
+            {fmtMoney(
+              report.driverSections.reduce((s, x) => s + x.owedTotal, 0) +
+                (report.unaccepted ? report.unaccepted.total : 0),
+            )}
+          </strong>
+        </div>
+      </div>
+
       <p className="aj-foot">
-        Generated from EK415 Driver Jobs · {report.issued || fmtDate(todayISO())} · Daily totals, driver totals and the
-        week total all come from the same jobs, so they match.
+        Generated from EK415 Driver Jobs · {report.issued || fmtDate(todayISO())} · The daily tables, driver tables
+        and the week total all come from the same jobs, so they match.
       </p>
     </div>,
     document.body,

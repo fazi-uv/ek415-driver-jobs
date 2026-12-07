@@ -646,9 +646,10 @@ export default function AdminPage() {
   const dayGroups = groupByDay(jobs)
   const weekTotal = sumPay(jobs)
 
-  // Print — All Jobs weekly report (Faraz, 7 Dec 2026): daily totals,
-  // the per-week total and each driver's total, each driver in their
-  // own separate section. Everything comes from the jobs already loaded
+  // Print — All Jobs weekly report (Faraz, 7 Dec 2026): one table per
+  // day (Day | Suburb | Amount, then that day's total), the per-week
+  // total and each driver's total, each driver in their own separate
+  // section. Everything comes from the jobs already loaded
   // for the selected week — nothing hardcoded, nothing sampled — so the
   // day totals add up to the week total, and the driver sections (+ any
   // jobs not accepted yet) add up to the same week total. Sections are
@@ -681,12 +682,29 @@ export default function AdminPage() {
       })
       .sort((a, b) => b.total - a.total)
     const unacceptedJobs = jobs.filter((j) => !j.driverId)
+    // Daily tables (Faraz, 7 Dec 2026): one table per day of the week —
+    // Day | Suburb | Amount, then that day's total below. All 7 days of
+    // the selected week are listed, even a day with no jobs ($0), so the
+    // printed report always covers the whole week. Jobs inside a day are
+    // in time order, same as the driver sections.
+    const dayTables = []
+    if (selectedWeek) {
+      const [wy, wm, wd] = selectedWeek.weekStart.split('-').map(Number)
+      for (let i = 0; i < 7; i++) {
+        const dt = new Date(wy, wm - 1, wd + i)
+        const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+        const list = jobs.filter((j) => j.date === iso).sort(sortJobs)
+        dayTables.push({ date: iso, jobs: list, total: sumPay(list) })
+      }
+    } else {
+      for (const g of dayGroups) dayTables.push({ date: g.date, jobs: [...g.jobs].sort(sortJobs), total: g.total })
+    }
     return {
       weekLabel: selectedWeek ? selectedWeek.label : 'All Jobs',
       weekRange: selectedWeek ? fmtWeekRange(selectedWeek.weekStart, selectedWeek.weekEnd) : '',
       jobCount: jobs.length,
       weekTotal,
-      dayGroups: dayGroups.map((g) => ({ date: g.date, jobs: g.jobs.length, total: g.total })),
+      dayTables,
       driverSections,
       unaccepted: unacceptedJobs.length
         ? { jobs: [...unacceptedJobs].sort(sortJobs), total: sumPay(unacceptedJobs) }

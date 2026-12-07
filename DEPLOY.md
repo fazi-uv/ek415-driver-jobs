@@ -449,6 +449,38 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
     Faraz's phone check — the button opens the phone dialler.
     Commit 5277d0f, deployment df5472a1-f624-467f-8cb7-b8604024b0e7
     (all stages success).
+10v. All Jobs Print — one table per day + one table per driver (7 Dec
+    2026, evening — Faraz: "har driver ka alag table ho, aur har din
+    ki alag table bane — Monday ko 3 jobs hui hain to un 3 jobs ki alag
+    table bane: pehle Day aaye, phir Suburb, phir Amount, phir neeche
+    us din ka Total"). The print report now reads: (1) Daily breakdown
+    — one table per day of the week (Day | Suburb | Amount, then that
+    day's total below), all 7 days listed even a day with no jobs ($0);
+    (2) Driver totals summary table (unchanged); (3) one separate
+    section/table per driver with that driver's jobs (Date, Route,
+    Suburb, Amount, Paid, Fulfilled/JNF) and the driver's total below
+    (unchanged from 10s); (4) Not accepted yet section when present;
+    (5) a Week total box at the end — Jobs this week, Week total ·
+    Grand total, Paid, Still owed. All numbers come from the jobs
+    already loaded for the selected week — nothing hardcoded: verified
+    against the live API for Week One (46 jobs / $3,305, 16 drivers)
+    that the 7 day tables add to $3,305 (Mon 3 jobs / $200 —
+    Paddington $65, Sydney $65, Ashfield $70; Tue 6 / $455; Wed 11 /
+    $770; Thu 13 / $895; Fri 4 / $440; Sat 8 / $475; Sun 1 / $70), the
+    16 driver sections add to the same $3,305, and per section Paid +
+    Still owed = Total (Ghuman 7 jobs / $485, Shahzaib 7 / $475, Tahir
+    5 / $400 — all Owed). The Date/Time fix (10p/10r), admin delete
+    sync (10t), in-chat Call buttons (10u), homepage "+ Add a Job" and
+    the round + Post wiring are untouched — verified in the new live
+    bundle (JS index-A0iozz85.js, CSS index-BxOLngKh.css): "Daily
+    breakdown — one table per day", "Week total · Grand total", "Print
+    all jobs", "+ Add a Job", "Pick a driver", `post-round-btn` all
+    present, zero "GNF", CSS has `aj-day-section`, `aj-week-total`,
+    `print-alljobs` and the WebKit date-and-time-value rules. Week One
+    still 46 jobs / $3,305 via the API after deploy. The Print tap
+    itself needs Faraz's phone check (admin PIN session) — the button
+    opens the browser print dialog / Save as PDF.
+    Commit <pending>, deployment <pending>.
 11. `/estimate` redirects to `/admin` — there is no standalone Estimate
     portal (two portals only: Admin + Driver).
 
