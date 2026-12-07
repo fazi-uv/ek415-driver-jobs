@@ -5,9 +5,10 @@ import { fmtMoney, fmtDateTime, fmtDay, fmtTime12, fmtWeekRange, groupByDay, sam
 import LoginPanel from '../components/LoginPanel.jsx'
 import BottomBar from '../components/BottomBar.jsx'
 import { WeekPicker, BarIcon, initials } from './Admin.jsx'
+import { pushLayer, closeLayer, goBackOne } from '../history.js'
 
 // /driver — Drivers Job Portal (drivers only), layout as in screenshots
-// 08/09 (7 Dec 2026): "My Jobs" timeline (today's jobs with a pickup →
+// 08/09 (7 Dec 2026): "Find Jobs" timeline (today's jobs with a pickup →
 // drop-off timeline, Mark as Done / Accept Job), "My Earnings" (week
 // total with a Paid / Still owed split bar, today + month stats, payment
 // history), and the full-screen Contact Us chat. Clean premium dark,
@@ -21,11 +22,11 @@ import { WeekPicker, BarIcon, initials } from './Admin.jsx'
 // by driver. The logged-in driver taps Accept on any open job; it leaves
 // the board and appears under their name in the Estimate tab of the Admin
 // panel (and in Admin → Jobs), with its pay. Drivers cannot edit pay or
-// any job field — Accept only. In My Jobs, today's open jobs sit in the
+// any job field — Accept only. In Find Jobs, today's open jobs sit in the
 // same timeline as the driver's accepted jobs, with an Accept Job button.
 // MARK AS DONE: after the drop, the driver taps "Mark as Done" on their
 // accepted job — it is marked fulfilled (one-way; only Faraz can un-mark
-// it from Admin Jobs). Faraz sees the same state in My Jobs.
+// it from Admin Jobs). Faraz sees the same state in Find Jobs.
 // CONTACT US: a full chat tab — the logged-in driver sees their whole
 // conversation with Faraz and sends messages from the input at the bottom.
 // Faraz replies from the Admin panel's Messages tab. One thread per driver:
@@ -58,7 +59,7 @@ export default function DriverPage() {
   const [notice, setNotice] = useState('')
   const [acceptingId, setAcceptingId] = useState(null)
   const [markingId, setMarkingId] = useState(null)
-  const [view, setView] = useState('mine') // 'mine' = My Jobs, 'earnings' = My Earnings, 'contact' = message Faraz
+  const [view, setView] = useState('mine') // 'mine' = Find Jobs, 'earnings' = My Earnings, 'contact' = message Faraz
   const [contactText, setContactText] = useState('')
   const [sendingContact, setSendingContact] = useState(false)
   const [thread, setThread] = useState([])
@@ -69,7 +70,7 @@ export default function DriverPage() {
   const [presence, setPresence] = useState({ admin: false, drivers: {} })
 
   const VIEWS = [
-    { id: 'mine', label: 'My Jobs', icon: 'grid' },
+    { id: 'mine', label: 'Find Jobs', icon: 'grid' },
     { id: 'earnings', label: 'Earnings', icon: 'cash' },
     { id: 'contact', label: 'Chat', icon: 'mail' },
   ]
@@ -77,18 +78,16 @@ export default function DriverPage() {
   const driverId = login?.id || ''
 
   // The profile side menu (in the app header) talks to this page through
-  // events: 'ek415:driver-view' switches sections (My Jobs / Earnings /
+  // events: 'ek415:driver-view' switches sections (Find Jobs / Earnings /
   // Contact Us), 'ek415:driver-login-change' keeps the login state in
   // sync when the driver logs out from the menu.
   useEffect(() => {
     const syncLogin = () => setLogin(getDriverLogin())
     const onView = (e) => {
       if (e.detail === 'mine' || e.detail === 'earnings' || e.detail === 'contact') {
-        setView(e.detail)
-        scrollMainToTop()
+        goView(e.detail)
       } else if (e.detail === 'board') {
-        setView('mine')
-        scrollMainToTop()
+        goView('mine')
       }
     }
     window.addEventListener('ek415:driver-login-change', syncLogin)
@@ -148,12 +147,27 @@ export default function DriverPage() {
   const weeksRef = useRef([])
   // Baselines for the top-of-screen banners: only jobs/messages that
   // appear AFTER the first load pop up — the ones already there do not.
-  const prevPostedIdsRef = useRef(null) // Set of posted job ids, or null until first load
+  const prevPostedIdsRef = useRef(null) // Set of ALL posted job ids (any week), or null until first load
   const prevThreadLastRef = useRef(null) // id of the last chat message seen, or null until first load
   const viewRef = useRef(view)
   useEffect(() => {
     viewRef.current = view
   }, [view])
+
+  // One-step-back history (Faraz, 7 Dec 2026): every view switch pushes
+  // its own history entry, so the phone back button walks back through
+  // the views instead of jumping to login. The layer's onClose restores
+  // the view the driver came from — it calls setView directly, never
+  // goView, or going back would push a new layer of its own. viewRef
+  // (not the render's `view`) is read so menu/toast handlers never go
+  // stale.
+  function goView(v) {
+    if (v === viewRef.current) return
+    const prev = viewRef.current
+    setView(v)
+    pushLayer(`driver-view:${v}`, () => setView(prev))
+    scrollMainToTop()
+  }
   useEffect(() => {
     weeksRef.current = weeks
   }, [weeks])
@@ -176,34 +190,40 @@ export default function DriverPage() {
     let cancelled = false
     async function load(first) {
       try {
-        const [p, a, ws, ms] = await Promise.all([
+        const [p, a, ws, ms, postedAll] = await Promise.all([
           api.listJobs({ week, status: 'posted' }),
           driverId ? api.listJobs({ week, status: 'accepted', driverId }) : Promise.resolve([]),
           api.listWeeks(),
           // Background thread check: a reply from Faraz pops up on top of
-          // the phone even when the driver is on My Jobs / Earnings —
+          // the phone even when the driver is on Find Jobs / Earnings —
           // the chat tab itself only polls while it is open.
           driverId ? api.getThread(driverId) : Promise.resolve([]),
+          // ALL open-board jobs, any week — the new-job banner must fire
+          // for a job Faraz posts into ANY week, not just the week this
+          // driver is looking at. The board itself stays week-scoped;
+          // tapping the banner jumps to the new job's week.
+          api.listJobs({ status: 'posted' }),
         ])
         if (cancelled) return
         // New open-board jobs since the last poll → banner on top of the
         // screen ("New job posted: <suburb> — $<pay>"). The first load
         // only sets the baseline — jobs already on the board do not pop.
+        // Tapping it jumps to that job's week in Find Jobs.
         if (prevPostedIdsRef.current) {
-          const fresh = p.filter((j) => !prevPostedIdsRef.current.has(j.id))
+          const fresh = postedAll.filter((j) => !prevPostedIdsRef.current.has(j.id))
           for (const j of fresh.slice(0, 3)) {
             showToast({
               title: 'New job posted',
               body: `${j.suburb} — ${fmtMoney(j.pay)}`,
-              actionLabel: 'View jobs',
+              actionLabel: 'Open Find Jobs',
               onAction: () => {
-                setView('mine')
-                scrollMainToTop()
+                if (j.weekStart && j.weekStart !== week) setWeek(j.weekStart)
+                goView('mine')
               },
             })
           }
         }
-        prevPostedIdsRef.current = new Set(p.map((j) => j.id))
+        prevPostedIdsRef.current = new Set(postedAll.map((j) => j.id))
         // A new reply from Faraz (last message is his, and it is new) →
         // banner — unless the driver is already looking at the chat.
         const last = ms.length ? ms[ms.length - 1] : null
@@ -218,7 +238,7 @@ export default function DriverPage() {
             title: 'New message from Faraz',
             body: last.body.length > 120 ? last.body.slice(0, 120) + '…' : last.body,
             actionLabel: 'Open chat',
-            onAction: () => setView('contact'),
+            onAction: () => goView('contact'),
           })
         }
         if (last) prevThreadLastRef.current = last.id
@@ -413,7 +433,7 @@ export default function DriverPage() {
   const monthLabel = new Date(`${thisMonth}-01T00:00:00`).toLocaleDateString('en-AU', { month: 'long', year: 'numeric' })
   const owed = sumPay(accepted.filter((j) => j.paymentStatus === 'owed'))
 
-  // --- My Jobs timeline (screenshot 08) ---
+  // --- Find Jobs timeline (screenshot 08) ---
   const todayAccepted = accepted.filter((j) => j.date === today)
   const todayPosted = posted.filter((j) => j.date === today)
   const todayTimeline = [...todayAccepted, ...todayPosted].sort((a, b) => timeMinutes(a.time) - timeMinutes(b.time))
@@ -578,6 +598,9 @@ export default function DriverPage() {
 
       {view === 'mine' && (
         <>
+          <div className="section-head">
+            <h3>Find Jobs</h3>
+          </div>
           <div className="stat-row" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
             <div className="stat">
               <span>Accepted this week</span>
@@ -633,11 +656,16 @@ export default function DriverPage() {
 
       {view === 'earnings' && (
         <>
-          <div>
-            <h2 className="screen-head-title plain">My Earnings</h2>
-            <p className="screen-head-sub">
-              {login.name} · {selectedWeek ? selectedWeek.label : ''}
-            </p>
+          <div className="screen-head" style={{ marginBottom: '0.75rem' }}>
+            <button type="button" className="back-btn" onClick={() => goBackOne()} aria-label="Back">
+              ‹
+            </button>
+            <div style={{ flex: 1 }}>
+              <h2 className="screen-head-title plain">My Earnings</h2>
+              <p className="screen-head-sub">
+                {login.name} · {selectedWeek ? selectedWeek.label : ''}
+              </p>
+            </div>
           </div>
           <div className="card earn-hero">
             <span className="earn-hero-label">
@@ -670,6 +698,62 @@ export default function DriverPage() {
               <span>This Month</span>
               <strong>{fmtMoney(sumPay(monthEarned))}</strong>
             </div>
+          </div>
+          {/* All jobs in this period (Faraz, 7 Dec 2026): the driver's
+              complete job history for the shown week — every job, with
+              where it was (pickup → drop-off, suburb), which date, the
+              amount, and Paid/Unpaid + Fulfilled/JNF. Nothing is left
+              out: the list is weekAccepted itself, newest first. */}
+          <div>
+            <div className="section-head">
+              <h3>
+                Your jobs — {selectedWeek ? selectedWeek.label : 'this week'} · {weekAccepted.length} job
+                {weekAccepted.length !== 1 ? 's' : ''}
+              </h3>
+            </div>
+            {weekAccepted.length === 0 ? (
+              <p className="muted">No jobs in this period yet — accept an open job in Find Jobs and it shows here.</p>
+            ) : (
+              <>
+                <div className="job-rows-head">
+                  <span>Day · Job · Suburb</span>
+                  <span>Amount</span>
+                </div>
+                <ul className="driver-job-rows">
+                  {[...weekAccepted]
+                    .sort((a, b) => {
+                      if (a.date !== b.date) return a.date < b.date ? 1 : -1
+                      return (a.time || '').localeCompare(b.time || '')
+                    })
+                    .map((j) => (
+                      <li key={j.id}>
+                        <span className="driver-job-when">
+                          {fmtDay(j.date)}
+                          {j.time ? ` · ${fmtTime12(j.time)}` : ''}
+                        </span>
+                        <span className="money">{fmtMoney(j.pay)}</span>
+                        <span className="driver-job-route">
+                          {j.pickup ? `${j.pickup} → ` : ''}
+                          {j.dropoff || j.suburb}
+                        </span>
+                        <span className="driver-job-suburb">Suburb: {j.suburb || '—'}</span>
+                        <span className="driver-job-badges">
+                          {j.fulfilled ? (
+                            <span className="badge fulfilled">Fulfilled</span>
+                          ) : (
+                            <span className="badge not-fulfilled" title="Job not fulfilled">
+                              JNF
+                            </span>
+                          )}
+                          <span className={`badge ${j.paymentStatus}`}>
+                            {j.paymentStatus === 'paid' ? 'Paid' : 'Unpaid'}
+                          </span>
+                        </span>
+                      </li>
+                    ))}
+                </ul>
+              </>
+            )}
           </div>
           <div>
             <div className="section-head">
@@ -710,7 +794,7 @@ export default function DriverPage() {
       {view === 'contact' && (
         <div className="chat-fullscreen">
           <div className="chat-fullscreen-head">
-            <button type="button" className="back-btn" onClick={() => setView('mine')} aria-label="Back to My Jobs">
+            <button type="button" className="back-btn" onClick={() => { if (!closeLayer('driver-view:contact')) setView('mine') }} aria-label="Back to Find Jobs">
               ‹
             </button>
             <span className="avatar sm static" aria-hidden="true">F</span>
@@ -764,7 +848,7 @@ export default function DriverPage() {
         </div>
       )}
 
-      {/* Mobile bottom bar (screenshot 08/09): My Jobs · Earnings · Chat ·
+      {/* Mobile bottom bar (screenshot 08/09): Find Jobs · Earnings · Chat ·
           Profile. FIXED (Faraz, 7 Dec 2026): stuck in one place at the
           bottom, always visible, never moving — all content sits above
           it. Profile opens the side menu. */}
@@ -775,10 +859,7 @@ export default function DriverPage() {
               type="button"
               aria-current={view === v.id ? 'page' : undefined}
               className={view === v.id ? 'active' : ''}
-              onClick={() => {
-                setView(v.id)
-                scrollMainToTop()
-              }}
+              onClick={() => goView(v.id)}
             >
               <BarIcon name={v.icon} />
               {v.label}

@@ -417,6 +417,58 @@ check('admin reply with VAPID keys -> 201', r.status, 201);
 await sleep(300);
 check('admin reply pushed to the driver sub', pushCalls.length, 3);
 check('third push went to the driver endpoint', pushCalls[2]?.url, SUB_ENDPOINT);
+
+// ---- Job-post push: chip-assigned goes ONLY to that driver; manual
+// entries never push; assigning an open-board job via Edit notifies
+// only the driver it was assigned to. (Faraz, 7 Dec 2026: every posted
+// job must reach the drivers.)
+const shahzaib = (await call('GET', '/api/drivers')).data.drivers.find((d) => d.name === 'Shahzaib');
+check('seed driver Shahzaib exists', !!shahzaib, true);
+r = await call('POST', '/api/push/subscribe', { endpoint: 'https://push.example.com/test-sub-2', keys: { p256dh: SUB_P256DH, auth: SUB_AUTH }, role: 'driver', driverId: shahzaib.id }, {}, vapidEnv);
+check('second driver sub stored', r.status, 200);
+let callsBefore = pushCalls.length;
+r = await call('POST', '/api/jobs', { driverId: ghuman.id, date: '2026-12-08', suburb: 'Chipville', pay: 55, status: 'accepted' }, { 'X-Admin-PIN': 'test-pin-123' }, vapidEnv);
+check('chip-assigned post -> 201 accepted', [r.status, r.data.job.status, r.data.job.driverId], [201, 'accepted', ghuman.id]);
+const chipJobId = r.data.job.id;
+await sleep(300);
+check('chip-assigned push went ONLY to that driver', [pushCalls.length - callsBefore, pushCalls[pushCalls.length - 1]?.url], [1, SUB_ENDPOINT]);
+callsBefore = pushCalls.length;
+r = await call('POST', '/api/jobs', { driverId: shahzaib.id, date: '2026-12-08', suburb: 'Manualville', pay: 20, status: 'accepted', source: 'manual' }, { 'X-Admin-PIN': 'test-pin-123' }, vapidEnv);
+check('manual entry -> 201 accepted', [r.status, r.data.job.status], [201, 'accepted']);
+const manualPushJobId = r.data.job.id;
+await sleep(300);
+check('manual entry sends no push', pushCalls.length - callsBefore, 0);
+// Open-board post reaches BOTH driver subs (all drivers).
+callsBefore = pushCalls.length;
+r = await call('POST', '/api/jobs', { date: '2026-12-08', suburb: 'Boardville', pay: 33 }, { 'X-Admin-PIN': 'test-pin-123' }, vapidEnv);
+check('open-board post -> 201 posted', [r.status, r.data.job.status], [201, 'posted']);
+const boardJobId = r.data.job.id;
+await sleep(300);
+check('open-board push reached all driver subs', pushCalls.length - callsBefore, 2);
+// The board endpoint lists it for every driver (unassigned, status posted).
+r = await call('GET', '/api/jobs?status=posted');
+check('open board lists the posted job', r.data.jobs.some((j) => j.id === boardJobId), true);
+r = await call('GET', `/api/jobs?status=accepted&driverId=${ghuman.id}`);
+check('posted job is NOT in a driver accepted list', r.data.jobs.some((j) => j.id === boardJobId), false);
+// Assign it via Edit (PUT) -> push ONLY to the assigned driver.
+callsBefore = pushCalls.length;
+r = await call('PUT', `/api/jobs/${boardJobId}`, { driverId: ghuman.id, status: 'accepted' }, { 'X-Admin-PIN': 'test-pin-123' }, vapidEnv);
+check('edit-assign -> 200 accepted under Ghuman', [r.status, r.data.job.status, r.data.job.driverId], [200, 'accepted', ghuman.id]);
+await sleep(300);
+check('edit-assign push went ONLY to that driver', [pushCalls.length - callsBefore, pushCalls[pushCalls.length - 1]?.url], [1, SUB_ENDPOINT]);
+// A Sunday job lands in the Monday-start week (auto-sort check).
+r = await call('POST', '/api/jobs', { date: '2026-12-13', suburb: 'Sundayville', pay: 15 }, { 'X-Admin-PIN': 'test-pin-123' }, vapidEnv);
+check('sunday job -> 201, week starts Monday', [r.status, r.data.job.weekStart], [201, '2026-12-07']);
+const sundayJobId = r.data.job.id;
+r = await call('GET', '/api/jobs?week=2026-12-07');
+check('sunday job is in Week Two list', r.data.jobs.some((j) => j.id === sundayJobId), true);
+r = await call('GET', '/api/weeks');
+check('weeks still Week One + Week Two', r.data.weeks.map((w) => w.label), ['Week One', 'Week Two']);
+// Cleanup the new test jobs + the second driver sub.
+for (const id of [chipJobId, manualPushJobId, boardJobId, sundayJobId]) {
+  await call('DELETE', `/api/jobs/${id}`, undefined, { 'X-Admin-PIN': 'test-pin-123' });
+}
+await call('DELETE', '/api/push/subscribe', { endpoint: 'https://push.example.com/test-sub-2' });
 // A 410 from the push service deletes that subscription.
 pushStatus = 410;
 r = await call('POST', '/api/jobs', { date: '2026-12-07', suburb: 'Pushville2', pay: 10 }, { 'X-Admin-PIN': 'test-pin-123' }, vapidEnv);

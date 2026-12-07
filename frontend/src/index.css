@@ -717,6 +717,18 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
 .period-paid { color: var(--ok); }
 .period-owed { color: var(--gold-bright); }
 
+/* Driver detail date-range filter (Faraz, 7 Dec 2026 — "is date se le
+   ke is date tak"): From/To pickers + quick presets, one compact row
+   that wraps on narrow phones. */
+.range-filter { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; align-items: flex-end; margin-bottom: 0.75rem; }
+.range-filter label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.8rem; font-weight: 700; color: var(--muted); flex: 1 1 9rem; }
+.range-filter input[type="date"] { min-height: 44px; }
+.range-presets { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; }
+.range-presets button {
+  background: var(--black-2); border: 1px solid var(--border); color: var(--gold-bright);
+  border-radius: 999px; padding: 0.5rem 0.85rem; font: inherit; font-size: 0.85rem; font-weight: 700; cursor: pointer;
+}
+
 /* Jobs tab: All Jobs / Drivers Jobs switch. */
 .jobs-view-switch {
   display: flex; gap: 0.25rem; padding: 0.25rem; margin-bottom: 0.75rem;
@@ -743,8 +755,19 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
 .admin-job-name strong { font-size: 1.05rem; }
 .admin-job-name .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .admin-job-head .money { font-size: 1.2rem; }
-.admin-job-switches { display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; }
-.admin-job-switches .admin-job-switch { flex: 1 1 15rem; }
+/* All Jobs rows (Faraz, 7 Dec 2026): Fulfil + Pay on ONE single line —
+   never stacked on separate lines. The Fulfil/Pay captions hide on
+   narrow phones (the pill text — Fulfilled/JNF, Paid/Unpaid — says it
+   on its own), and the pills shrink so both switches fit a 375px row. */
+.admin-job-switches { display: flex; flex-wrap: nowrap; gap: 0.4rem 0.75rem; }
+.admin-job-switches .admin-job-switch { flex: 1 1 auto; min-width: 0; }
+.admin-job-switches .admin-job-switch .pill-switch { min-width: 0; }
+@media (max-width: 560px) {
+  .admin-job-switch > span { display: none; }
+  .admin-job-switch { gap: 0; }
+  .admin-job-switches { gap: 0.4rem; }
+  .admin-job-switches .pill-opt { padding: 0.4rem 0.6rem; font-size: 0.75rem; }
+}
 .admin-job-switch { display: flex; align-items: center; gap: 0.75rem; }
 .admin-job-switch > span { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.1em; color: var(--muted); text-transform: uppercase; width: 3.5rem; flex-shrink: 0; }
 
@@ -828,6 +851,10 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
   padding: 1rem; overflow-y: auto;
 }
 .modal { background: var(--black-3); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.25rem; width: 100%; max-width: 640px; margin-top: 2rem; }
+/* Modal header: a visible ‹ back arrow + title, same one-step-back as
+   the phone back button (Faraz, 7 Dec 2026). */
+.modal-head { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; }
+.modal-head h3 { flex: 1; min-width: 0; margin: 0; }
 /* Full job detail (Recent job tap): label/value rows. */
 .job-detail { margin: 0 0 1rem; display: flex; flex-direction: column; gap: 0.55rem; }
 .job-detail > div { display: flex; gap: 0.75rem; align-items: baseline; }

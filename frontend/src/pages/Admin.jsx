@@ -6,6 +6,7 @@ import LoginPanel from '../components/LoginPanel.jsx'
 import BottomBar from '../components/BottomBar.jsx'
 import SuburbInput from '../components/SuburbInput.jsx'
 import InvoicePrint from '../components/Invoice.jsx'
+import { pushLayer, closeLayer, goBackOne } from '../history.js'
 import { EstimateView } from './Estimate.jsx'
 
 // /admin — Faraz only. Login screen (User ID "fraz admin" + admin PIN),
@@ -37,7 +38,7 @@ import { EstimateView } from './Estimate.jsx'
 // Contact Us tab. One thread per driver, always.
 // FULFILMENT + PAY: in Jobs, each accepted job has a FULFIL switch (JNF =
 // Job not fulfilled / Job fulfilled) and a PAY switch (Paid / Unpaid). Both
-// auto-save on tap; the driver sees the same state in My Jobs.
+// auto-save on tap; the driver sees the same state in Find Jobs.
 const TABS = [
   { id: 'home', label: 'Home' },
   { id: 'post', label: 'Post Job' },
@@ -171,6 +172,58 @@ export default function AdminPage() {
   useEffect(() => {
     selectedThreadRef.current = selectedThread
   }, [selectedThread])
+
+  // One-step-back history (Faraz, 7 Dec 2026): every tab switch pushes
+  // its own history entry, so the phone back button walks back through
+  // the tabs instead of jumping to login. The layer's onClose restores
+  // the tab the user came from — and it calls setTab directly, never
+  // goTab, or going back would push a new layer of its own.
+  function goTab(t) {
+    if (t === tab) return
+    const prev = tab
+    setTab(t)
+    pushLayer(`admin-tab:${t}`, () => setTab(prev))
+    scrollMainToTop()
+  }
+
+  // Full-screen overlays push a layer on open and close through it, so
+  // back (phone button, ‹ arrow, left-edge swipe) closes just the
+  // overlay and lands back on the screen underneath.
+  function openPostForm() {
+    setPostOpen(true)
+    pushLayer('post-form', () => setPostOpen(false))
+  }
+  function closePostForm() {
+    if (!closeLayer('post-form')) setPostOpen(false)
+  }
+  function openAddForm() {
+    setAddOpen(true)
+    pushLayer('add-driver-form', () => setAddOpen(false))
+  }
+  function closeAddForm() {
+    if (!closeLayer('add-driver-form')) setAddOpen(false)
+  }
+  function openEditJob(job) {
+    setEditingJob(job)
+    pushLayer('edit-job', () => setEditingJob(null))
+  }
+  function closeEditJob() {
+    if (!closeLayer('edit-job')) setEditingJob(null)
+  }
+  function openDetailJob(job) {
+    setDetailJob(job)
+    pushLayer('job-detail', () => setDetailJob(null))
+  }
+  function closeDetailJob() {
+    if (!closeLayer('job-detail')) setDetailJob(null)
+  }
+  function openEditDriver(driver) {
+    setEditingDriver(driver)
+    pushLayer('edit-driver', () => setEditingDriver(null))
+  }
+  function closeEditDriver() {
+    if (!closeLayer('edit-driver')) setEditingDriver(null)
+  }
 
   // Fixed chat shell: when the thread loads or a new message arrives,
   // the messages list scrolls to the newest message (the list is the
@@ -356,9 +409,12 @@ export default function AdminPage() {
   }, [unlocked])
 
   // Open one driver's thread: load it, mark their messages read, and
-  // refresh the threads list so the unread badge clears.
+  // refresh the threads list so the unread badge clears. The thread is
+  // a history layer — back (phone button, ‹ arrow, left-edge swipe)
+  // closes just the chat and lands back on the Messages list.
   async function openThread(driverId) {
     setSelectedThread(driverId)
+    pushLayer(`chat-thread:${driverId}`, () => setSelectedThread(null))
     setMsgAlert((a) => (a && a.driverId === driverId ? null : a))
     setThreadMessages([])
     setThreadLoading(true)
@@ -533,13 +589,15 @@ export default function AdminPage() {
 
   // Open a driver's full-screen detail in the Drivers tab (or Jobs →
   // Drivers Jobs): load that driver's accepted jobs once. Tapping
-  // again, or Back / Close in the detail, closes it.
+  // again, or Back / Close in the detail, closes it — through the
+  // history layer, so the phone back button closes just the panel.
   async function toggleDriverPanel(driver) {
     if (openDriverId === driver.id) {
-      setOpenDriverId(null)
+      if (!closeLayer(`driver-detail:${driver.id}`)) setOpenDriverId(null)
       return
     }
     setOpenDriverId(driver.id)
+    pushLayer(`driver-detail:${driver.id}`, () => setOpenDriverId(null))
     if (!driverJobs[driver.id]) {
       try {
         const js = await api.listJobs({ driverId: driver.id, status: 'accepted' })
@@ -675,7 +733,7 @@ export default function AdminPage() {
             type="button"
             className="notify-banner-main"
             onClick={() => {
-              setTab('messages')
+              goTab('messages')
               openThread(msgAlert.driverId)
               setMsgAlert(null)
             }}
@@ -703,7 +761,7 @@ export default function AdminPage() {
             role="tab"
             aria-selected={tab === t.id}
             className={tab === t.id ? 'tab active' : 'tab'}
-            onClick={() => setTab(t.id)}
+            onClick={() => goTab(t.id)}
           >
             {t.label}
             {t.id === 'messages' && unreadCount > 0 && <span className="tab-badge">{unreadCount}</span>}
@@ -736,17 +794,17 @@ export default function AdminPage() {
             </div>
           </div>
           <div className="dash-actions">
-            <button type="button" className="btn btn-gold" onClick={() => { setTab('post'); setPostOpen(true) }}>
+            <button type="button" className="btn btn-gold" onClick={() => { goTab('post'); openPostForm() }}>
               + Post a Job
             </button>
-            <button type="button" className="btn btn-outline" onClick={() => setTab('drivers')}>
+            <button type="button" className="btn btn-outline" onClick={() => goTab('drivers')}>
               + Add Driver
             </button>
           </div>
           <div className="card">
             <div className="section-head">
               <h3>Recent jobs</h3>
-              <button type="button" className="see-all" onClick={() => setTab('jobs')}>
+              <button type="button" className="see-all" onClick={() => goTab('jobs')}>
                 See all
               </button>
             </div>
@@ -755,7 +813,7 @@ export default function AdminPage() {
             ) : (
               <ul className="recent-list">
                 {recentJobs.map((j) => (
-                  <li key={j.id} className="recent-job recent-job-click" onClick={() => setDetailJob(j)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') setDetailJob(j) }} title="Tap for full job detail">
+                  <li key={j.id} className="recent-job recent-job-click" onClick={() => openDetailJob(j)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') openDetailJob(j) }} title="Tap for full job detail">
                     <span className="recent-ava" aria-hidden="true">{initials(j.driverName)}</span>
                     <span className="recent-main">
                       <strong>{j.driverName || '—'}</strong>
@@ -772,7 +830,7 @@ export default function AdminPage() {
                 ))}
               </ul>
             )}
-            <button type="button" className="link-gold" onClick={() => setTab('estimate')}>
+            <button type="button" className="link-gold" onClick={() => goTab('estimate')}>
               Estimate — pay summary →
             </button>
           </div>
@@ -782,7 +840,7 @@ export default function AdminPage() {
       {tab === 'post' && (
         <div>
           <div className="screen-head" style={{ marginBottom: '0.75rem' }}>
-            <button type="button" className="back-btn" onClick={() => setTab('home')} aria-label="Back to Home">
+            <button type="button" className="back-btn" onClick={() => goBackOne()} aria-label="Back">
               ‹
             </button>
             <h2 className="screen-head-title plain" style={{ flex: 1 }}>Post a Job</h2>
@@ -793,13 +851,13 @@ export default function AdminPage() {
               (driver chips, pickup/drop-off with suggestions, suburb,
               date/time, pay, note). On submit the job posts and it goes
               back to the Jobs view, on the new job's week. */}
-          <button type="button" className="btn btn-gold" onClick={() => setPostOpen(true)}>
+          <button type="button" className="btn btn-gold" onClick={() => openPostForm()}>
             + Post a Job
           </button>
           {postOpen && (
             <div className="post-job-overlay" role="dialog" aria-label="Post a job">
               <div className="screen-head">
-                <button type="button" className="back-btn" onClick={() => setPostOpen(false)} aria-label="Back">
+                <button type="button" className="back-btn" onClick={() => closePostForm()} aria-label="Back">
                   ‹
                 </button>
                 <h2 className="screen-head-title plain" style={{ flex: 1 }}>Post a Job</h2>
@@ -811,8 +869,8 @@ export default function AdminPage() {
                 onSubmit={async (rows, opts) => {
                   const ok = await postJobs(rows, opts)
                   if (ok) {
-                    setPostOpen(false)
-                    setTab('jobs')
+                    closePostForm()
+                    goTab('jobs')
                   }
                 }}
                 submitLabel="Post job"
@@ -827,7 +885,7 @@ export default function AdminPage() {
         <>
           <div>
             <div className="screen-head" style={{ marginBottom: '0.75rem' }}>
-              <button type="button" className="back-btn" onClick={() => setTab('home')} aria-label="Back to Home">
+              <button type="button" className="back-btn" onClick={() => goBackOne()} aria-label="Back">
                 ‹
               </button>
               <h2 className="screen-head-title plain" style={{ flex: 1 }}>Drivers</h2>
@@ -839,13 +897,13 @@ export default function AdminPage() {
                 Vehicle, Home Suburb + chips, Notes, User ID + PIN typed by
                 Faraz). On submit the driver is added and it goes back to
                 the drivers list. Same pattern as Post a Job. */}
-            <button type="button" className="btn btn-gold" onClick={() => setAddOpen(true)}>
+            <button type="button" className="btn btn-gold" onClick={() => openAddForm()}>
               + Add Driver
             </button>
             {addOpen && (
               <div className="full-form-overlay" role="dialog" aria-label="Add driver">
                 <div className="screen-head">
-                  <button type="button" className="back-btn" onClick={() => setAddOpen(false)} aria-label="Back">
+                  <button type="button" className="back-btn" onClick={() => closeAddForm()} aria-label="Back">
                     ‹
                   </button>
                   <h2 className="screen-head-title plain" style={{ flex: 1 }}>Add Driver</h2>
@@ -854,7 +912,7 @@ export default function AdminPage() {
                   drivers={drivers}
                   onSave={async (data) => {
                     const ok = await saveNewDriver(data)
-                    if (ok) setAddOpen(false)
+                    if (ok) closeAddForm()
                   }}
                 />
               </div>
@@ -866,7 +924,7 @@ export default function AdminPage() {
             </div>
             <p className="muted small">
               Tap a driver&apos;s name to open their full-screen detail — their User ID and PIN at the top, then
-              Today / Week / Month tabs with that period&apos;s jobs, money, and Paid vs Still owed.
+              Today / Week / Month / Range tabs with that period&apos;s jobs, money, and Paid vs Still owed.
             </p>
             <input
               type="search"
@@ -915,7 +973,7 @@ export default function AdminPage() {
                           jobs={driverJobs[d.id] || null}
                           weeks={weeks}
                           onSaveLogin={saveDriverLogin}
-                          onEdit={() => setEditingDriver(d)}
+                          onEdit={() => openEditDriver(d)}
                           onDelete={() => deleteDriver(d)}
                           onClose={() => toggleDriverPanel(d)}
                           online={!!presence.drivers[d.id]}
@@ -938,9 +996,14 @@ export default function AdminPage() {
               </>
             )}
             {editingDriver && (
-              <div className="modal-backdrop" onClick={() => setEditingDriver(null)}>
+              <div className="modal-backdrop" onClick={() => closeEditDriver()}>
                 <div className="modal" onClick={(e) => e.stopPropagation()}>
-                  <h3>Edit driver</h3>
+                  <div className="modal-head">
+                    <button type="button" className="back-btn" onClick={() => closeEditDriver()} aria-label="Back">
+                      ‹
+                    </button>
+                    <h3>Edit driver</h3>
+                  </div>
                   <DriverForm
                     drivers={drivers}
                     initial={editingDriver}
@@ -948,13 +1011,13 @@ export default function AdminPage() {
                       try {
                         const updated = await api.updateDriver(editingDriver.id, data)
                         setDrivers((ds) => ds.map((x) => (x.id === editingDriver.id ? updated : x)))
-                        setEditingDriver(null)
+                        closeEditDriver()
                         setNotice(`Driver ${updated.name} updated.`)
                       } catch (err) {
                         if (!handleAuthError(err)) setError(err.message)
                       }
                     }}
-                    onCancel={() => setEditingDriver(null)}
+                    onCancel={() => closeEditDriver()}
                   />
                 </div>
               </div>
@@ -1014,7 +1077,7 @@ export default function AdminPage() {
               )}
               <p className="muted small">
                 JNF = Job not fulfilled. Tap a FULFIL or PAY switch — it saves automatically, and the driver sees the
-                same state in My Jobs.
+                same state in Find Jobs.
               </p>
               {jobs.length === 0 ? (
                 <p className="muted">No jobs in this week yet.</p>
@@ -1055,7 +1118,7 @@ export default function AdminPage() {
                                     aria-pressed={job.fulfilled}
                                     onClick={() => setJobFulfilled(job, true)}
                                   >
-                                    ✓ Job fulfilled
+                                    ✓ Fulfilled
                                   </button>
                                   <button
                                     type="button"
@@ -1096,7 +1159,7 @@ export default function AdminPage() {
                             <span className="badge posted">Not accepted yet</span>
                           )}
                           <div className="row-actions">
-                            <button type="button" className="btn btn-outline btn-small" onClick={() => setEditingJob(job)}>
+                            <button type="button" className="btn btn-outline btn-small" onClick={() => openEditJob(job)}>
                               Edit
                             </button>
                             <button type="button" className="btn btn-danger btn-small" onClick={() => deleteJob(job)}>
@@ -1114,7 +1177,7 @@ export default function AdminPage() {
           {jobsView === 'drivers' && (
             <>
               <p className="muted small">
-                Tap a driver to open their full-screen detail — Today / Week / Month tabs with that period&apos;s jobs,
+                Tap a driver to open their full-screen detail — Today / Week / Month / Range tabs with that period&apos;s jobs,
                 money, and Paid vs Still owed, plus their User ID and PIN at the top.
               </p>
               {drivers.length === 0 ? (
@@ -1160,7 +1223,7 @@ export default function AdminPage() {
                             jobs={driverJobs[d.id] || null}
                             weeks={weeks}
                             onSaveLogin={saveDriverLogin}
-                            onEdit={() => setEditingDriver(d)}
+                            onEdit={() => openEditDriver(d)}
                             onDelete={() => deleteDriver(d)}
                             onClose={() => toggleDriverPanel(d)}
                             online={!!presence.drivers[d.id]}
@@ -1221,7 +1284,7 @@ export default function AdminPage() {
                   className={w.weekStart === latestWeekStart ? 'week-item current' : 'week-item'}
                   onClick={() => {
                     setWeek(w.weekStart)
-                    setTab('jobs')
+                    goTab('jobs')
                     scrollMainToTop()
                   }}
                 >
@@ -1280,7 +1343,7 @@ export default function AdminPage() {
                 const online = !!presence.drivers[selectedThread]
                 return (
                   <div className="chat-view-head">
-                    <button type="button" className="back-btn" onClick={() => setSelectedThread(null)} aria-label="All conversations">
+                    <button type="button" className="back-btn" onClick={() => { if (!closeLayer(`chat-thread:${selectedThread}`)) setSelectedThread(null) }} aria-label="All conversations">
                       ‹
                     </button>
                     <span className="avatar sm static" aria-hidden="true">{initials(name)}</span>
@@ -1392,8 +1455,7 @@ export default function AdminPage() {
                 className={`post-round-btn ${tab === t.id ? 'active' : ''}`}
                 aria-label="Post a job"
                 onClick={() => {
-                  setTab(t.id)
-                  scrollMainToTop()
+                  goTab(t.id)
                 }}
               >
                 <span className="post-round" aria-hidden="true">＋</span>
@@ -1406,8 +1468,7 @@ export default function AdminPage() {
                 aria-current={tab === t.id ? 'page' : undefined}
                 className={tab === t.id ? 'active' : ''}
                 onClick={() => {
-                  setTab(t.id)
-                  scrollMainToTop()
+                  goTab(t.id)
                 }}
               >
                 <BarIcon name={t.icon} />
@@ -1419,9 +1480,14 @@ export default function AdminPage() {
       </BottomBar>
 
       {editingJob && (
-        <div className="modal-backdrop" onClick={() => setEditingJob(null)}>
+        <div className="modal-backdrop" onClick={() => closeEditJob()}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>Edit job</h3>
+            <div className="modal-head">
+              <button type="button" className="back-btn" onClick={() => closeEditJob()} aria-label="Back">
+                ‹
+              </button>
+              <h3>Edit job</h3>
+            </div>
             <JobEditForm
               job={editingJob}
               drivers={drivers}
@@ -1429,13 +1495,13 @@ export default function AdminPage() {
                 try {
                   const updated = await api.updateJob(editingJob.id, patch)
                   setJobs((js) => js.map((j) => (j.id === updated.id ? updated : j)))
-                  setEditingJob(null)
+                  closeEditJob()
                   setNotice('Job updated.')
                 } catch (err) {
                   if (!handleAuthError(err)) setError(err.message)
                 }
               }}
-              onCancel={() => setEditingJob(null)}
+              onCancel={() => closeEditJob()}
             />
           </div>
         </div>
@@ -1446,9 +1512,14 @@ export default function AdminPage() {
           pay, and its Fulfilled/JNF + Paid/Unpaid state. View only;
           changes happen in Jobs. */}
       {detailJob && (
-        <div className="modal-backdrop" onClick={() => setDetailJob(null)}>
+        <div className="modal-backdrop" onClick={() => closeDetailJob()}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>Job detail</h3>
+            <div className="modal-head">
+              <button type="button" className="back-btn" onClick={() => closeDetailJob()} aria-label="Back">
+                ‹
+              </button>
+              <h3>Job detail</h3>
+            </div>
             <dl className="job-detail">
               <div>
                 <dt>Driver</dt>
@@ -1498,7 +1569,7 @@ export default function AdminPage() {
               </div>
             </dl>
             <div className="form-actions">
-              <button type="button" className="btn btn-gold" onClick={() => setDetailJob(null)}>
+              <button type="button" className="btn btn-gold" onClick={() => closeDetailJob()}>
                 Close
               </button>
             </div>
@@ -1548,9 +1619,13 @@ export function WeekPicker({ weeks, week, onChange }) {
 // current calendar month). Week labels come from /api/weeks — the same
 // chronological "Week One" numbering the backend uses.
 function DriverPanel({ driver, jobs, weeks = [], onSaveLogin, onEdit, onDelete, onClose, online = false }) {
-  const [period, setPeriod] = useState('today') // 'today' | 'week' | 'month'
-  const [invoicePeriod, setInvoicePeriod] = useState('today') // invoice: 'today' | 'week' | 'month'
+  const [period, setPeriod] = useState('today') // 'today' | 'week' | 'month' | 'range'
+  const [invoicePeriod, setInvoicePeriod] = useState('today') // invoice: 'today' | 'week' | 'month' | 'range'
   const [invoice, setInvoice] = useState(null)
+  // Custom date range (Faraz, 7 Dec 2026 — "is date se le ke is date
+  // tak"): a From date and a To date filter this driver's jobs.
+  const [rangeFrom, setRangeFrom] = useState('')
+  const [rangeTo, setRangeTo] = useState('')
   const total = jobs ? jobs.reduce((s, j) => s + (Number(j.pay) || 0), 0) : 0
 
   // Week labels, from the global weeks list (same numbering as the
@@ -1571,6 +1646,23 @@ function DriverPanel({ driver, jobs, weeks = [], onSaveLogin, onEdit, onDelete, 
   const todayJobs = (jobs || []).filter((j) => j.date === today)
   const weekJobs = (jobs || []).filter((j) => j.weekStart === weekStart)
   const monthJobs = (jobs || []).filter((j) => (j.date || '').slice(0, 7) === month)
+  // Custom range: only this driver's jobs whose date falls inside
+  // From–To, both ends included. A From later than To is read as the
+  // same range swapped, so the list never flips empty on a typo. With
+  // no dates picked yet the range is empty on purpose — the panel shows
+  // a "pick a date" hint, never an old list.
+  const rangeJobs = useMemo(() => {
+    if (!rangeFrom || !rangeTo) return []
+    const from = rangeFrom <= rangeTo ? rangeFrom : rangeTo
+    const to = rangeFrom <= rangeTo ? rangeTo : rangeFrom
+    return (jobs || []).filter((j) => j.date >= from && j.date <= to)
+  }, [jobs, rangeFrom, rangeTo])
+  // Last day (YYYY-MM-DD) of a YYYY-MM month — for the This Month preset.
+  function monthEndOf(monthStr) {
+    const [y, m] = monthStr.split('-').map(Number)
+    const last = new Date(y, m, 0).getDate()
+    return `${monthStr}-${String(last).padStart(2, '0')}`
+  }
 
   // All weeks this driver has jobs in, newest first — the Week tab
   // shows every week as its own headed section with its total.
@@ -1594,20 +1686,29 @@ function DriverPanel({ driver, jobs, weeks = [], onSaveLogin, onEdit, onDelete, 
   }, [jobs])
 
   function pickPeriod(p) {
+    // Opening Range with no dates yet pre-fills this week so far — the
+    // list shows at once, and Faraz can change either date.
+    if (p === 'range' && (!rangeFrom || !rangeTo)) {
+      setRangeFrom(weekStart)
+      setRangeTo(today)
+    }
     setPeriod(p)
     setInvoicePeriod(p) // the invoice defaults to the period on screen
   }
 
-  // Print invoice for one period only: one day's jobs, one week's, or
-  // one month's — chosen by the Day / Week / Month picker next to Print.
+  // Print invoice for one period only: one day's jobs, one week's, one
+  // month's, or the custom From–To range — chosen by the Day / Week /
+  // Month / Range picker next to Print.
   function buildInvoice(kind) {
-    const list = kind === 'today' ? todayJobs : kind === 'week' ? weekJobs : monthJobs
+    const list = kind === 'today' ? todayJobs : kind === 'week' ? weekJobs : kind === 'range' ? rangeJobs : monthJobs
     const meta =
       kind === 'today'
         ? { label: 'One day', range: fmtDay(today) }
         : kind === 'week'
           ? { label: weekInfo(weekStart).label, range: fmtWeekRange(weekStart, weekInfo(weekStart).weekEnd) }
-          : { label: monthLabel, range: monthLabel }
+          : kind === 'range'
+            ? { label: 'Custom range', range: rangeFrom && rangeTo ? `${fmtDay(rangeFrom)} – ${fmtDay(rangeTo)}` : '—' }
+            : { label: monthLabel, range: monthLabel }
     const totalAmount = sumPay(list)
     const paidTotal = sumPay(list.filter((j) => j.paymentStatus === 'paid'))
     return {
@@ -1630,6 +1731,12 @@ function DriverPanel({ driver, jobs, weeks = [], onSaveLogin, onEdit, onDelete, 
     today: { label: 'Today', sub: fmtDay(today), jobs: todayJobs, empty: 'today' },
     week: { label: 'Week', sub: `${weekInfo(weekStart).label} · ${fmtWeekRange(weekStart, weekInfo(weekStart).weekEnd)}`, jobs: weekJobs, empty: 'this week' },
     month: { label: 'Month', sub: monthLabel, jobs: monthJobs, empty: 'this month' },
+    range: {
+      label: 'Range',
+      sub: rangeFrom && rangeTo ? `${fmtDay(rangeFrom)} – ${fmtDay(rangeTo)}` : 'Pick a From and To date',
+      jobs: rangeJobs,
+      empty: 'in this range',
+    },
   }
   const current = periods[period]
   // Newest day first, times in order within a day.
@@ -1670,7 +1777,7 @@ function DriverPanel({ driver, jobs, weeks = [], onSaveLogin, onEdit, onDelete, 
             Jobs covered: <strong>{jobs.length} all time</strong> · <strong className="gold">{fmtMoney(total)} earned</strong>
           </p>
           <div className="jobs-view-switch" role="tablist" aria-label="Schedule period">
-            {['today', 'week', 'month'].map((p) => (
+            {['today', 'week', 'month', 'range'].map((p) => (
               <button
                 key={p}
                 type="button"
@@ -1683,6 +1790,29 @@ function DriverPanel({ driver, jobs, weeks = [], onSaveLogin, onEdit, onDelete, 
               </button>
             ))}
           </div>
+          {period === 'range' && (
+            <div className="range-filter">
+              <label>
+                From
+                <input type="date" value={rangeFrom} onChange={(e) => setRangeFrom(e.target.value)} aria-label="From date" />
+              </label>
+              <label>
+                To
+                <input type="date" value={rangeTo} onChange={(e) => setRangeTo(e.target.value)} aria-label="To date" />
+              </label>
+              <div className="range-presets" role="group" aria-label="Quick ranges">
+                <button type="button" onClick={() => { setRangeFrom(today); setRangeTo(today) }}>
+                  Today
+                </button>
+                <button type="button" onClick={() => { setRangeFrom(weekStart); setRangeTo(weekEndOf(weekStart)) }}>
+                  This Week
+                </button>
+                <button type="button" onClick={() => { setRangeFrom(`${month}-01`); setRangeTo(monthEndOf(month)) }}>
+                  This Month
+                </button>
+              </div>
+            </div>
+          )}
           <div className="card period-card">
             <span className="muted small">{current.sub}</span>
             <strong className="period-total">{fmtMoney(periodTotal)}</strong>
@@ -1730,6 +1860,8 @@ function DriverPanel({ driver, jobs, weeks = [], onSaveLogin, onEdit, onDelete, 
                 })
               )}
             </>
+          ) : period === 'range' && (!rangeFrom || !rangeTo) ? (
+            <p className="muted">Pick a From and To date to see this driver&apos;s jobs in that range.</p>
           ) : periodJobs.length === 0 ? (
             <p className="muted">No jobs {current.empty} yet.</p>
           ) : (
@@ -1746,7 +1878,7 @@ function DriverPanel({ driver, jobs, weeks = [], onSaveLogin, onEdit, onDelete, 
       {driver.notes && <p className="muted small">Note: {driver.notes}</p>}
       <div className="invoice-row">
         <div className="jobs-view-switch" role="group" aria-label="Invoice period">
-          {['today', 'week', 'month'].map((p) => (
+          {['today', 'week', 'month', 'range'].map((p) => (
             <button
               key={p}
               type="button"
@@ -1754,11 +1886,17 @@ function DriverPanel({ driver, jobs, weeks = [], onSaveLogin, onEdit, onDelete, 
               className={invoicePeriod === p ? 'active' : ''}
               onClick={() => setInvoicePeriod(p)}
             >
-              {p === 'today' ? 'Day' : p === 'week' ? 'Week' : 'Month'}
+              {p === 'today' ? 'Day' : p === 'week' ? 'Week' : p === 'month' ? 'Month' : 'Range'}
             </button>
           ))}
         </div>
-        <button type="button" className="btn btn-gold btn-small" onClick={() => setInvoice(buildInvoice(invoicePeriod))}>
+        <button
+          type="button"
+          className="btn btn-gold btn-small"
+          disabled={invoicePeriod === 'range' && (!rangeFrom || !rangeTo)}
+          title={invoicePeriod === 'range' && (!rangeFrom || !rangeTo) ? 'Pick a From and To date first' : 'Print invoice for this period'}
+          onClick={() => setInvoice(buildInvoice(invoicePeriod))}
+        >
           🖨 Print invoice
         </button>
       </div>

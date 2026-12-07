@@ -726,18 +726,21 @@ async function route(request, env, url, ctx) {
       }
       const row = await db.prepare(JOB_SELECT + ' WHERE j.id = ?').bind(id).first();
       const job = jobOut(row);
-      // Push: a newly posted open-board job pops up on every driver's
-      // phone ("New job posted: <suburb> — $<pay>"). Manual/accepted
-      // jobs are already assigned — drivers do not need a push for them.
+      // Push (Faraz, 7 Dec 2026): EVERY posted job notifies drivers.
+      // Best-effort (firePush never throws), so a push failure can never
+      // fail the post itself.
+      // - Open board (status 'posted', no driver): ALL subscribed driver
+      //   devices — "New job posted: <suburb> — $<pay> · <route>".
+      // - Chip-assigned (status 'accepted', driverId, source 'admin'):
+      //   ONLY that driver's devices get it, same message.
+      // - Manual Estimate entries (source 'manual') are already-done
+      //   work — no push for them.
+      const route = [job.pickup, job.dropoff].filter(Boolean).join(' → ');
+      const pushBody = `${job.suburb} — $${job.pay}${route ? ` · ${route}` : ''}`;
       if (job.status === 'posted') {
-        const route = [job.pickup, job.dropoff].filter(Boolean).join(' → ');
-        firePush(env, ctx, {
-          role: 'driver',
-          title: 'New job posted',
-          body: `${job.suburb} — $${job.pay}${route ? ` · ${route}` : ''}`,
-          url: '/driver',
-          tag: `ek415-job-${job.id}`,
-        });
+        firePush(env, ctx, { role: 'driver', title: 'New job posted', body: pushBody, url: '/driver', tag: `ek415-job-${job.id}` });
+      } else if (job.status === 'accepted' && job.driverId && source === 'admin') {
+        firePush(env, ctx, { role: 'driver', driverId: job.driverId, title: 'New job posted', body: pushBody, url: '/driver', tag: `ek415-job-${job.id}` });
       }
       return json({ job }, 201);
     }
@@ -791,7 +794,21 @@ async function route(request, env, url, ctx) {
       ).bind(next.driver_id, next.date, next.time, next.pickup, next.dropoff, next.suburb, next.details,
         next.pay_cents, next.status, next.payment_status, mondayOf(next.date), acceptedAt, id).run();
       const updated = await db.prepare(JOB_SELECT + ' WHERE j.id = ?').bind(id).first();
-      return json({ job: jobOut(updated) });
+      const updatedJob = jobOut(updated);
+      // Assign via Edit: a job that was on the open board and just got a
+      // driver notifies ONLY that driver (same message as a chip post).
+      if (row.status === 'posted' && updatedJob.status === 'accepted' && updatedJob.driverId) {
+        const route = [updatedJob.pickup, updatedJob.dropoff].filter(Boolean).join(' → ');
+        firePush(env, ctx, {
+          role: 'driver',
+          driverId: updatedJob.driverId,
+          title: 'New job posted',
+          body: `${updatedJob.suburb} — $${updatedJob.pay}${route ? ` · ${route}` : ''}`,
+          url: '/driver',
+          tag: `ek415-job-${updatedJob.id}`,
+        });
+      }
+      return json({ job: updatedJob });
     }
     if (method === 'DELETE') {
       const auth = requireAdmin(request, env);

@@ -4,6 +4,7 @@ import DriverPage from './pages/Driver.jsx'
 import LoginPanel from './components/LoginPanel.jsx'
 import { NotifyToasts, NotificationPrompt, NotificationSettings } from './components/NotifyToasts.jsx'
 import { registerServiceWorker } from './push.js'
+import { clearLayers, initEdgeSwipeBack } from './history.js'
 import { getDriverLogin, setDriverLogin, hasPin, setPin } from './api.js'
 import { scrollMainToTop } from './lib.js'
 
@@ -19,7 +20,7 @@ import { scrollMainToTop } from './lib.js'
 // who is logged in sees no Admin option at all, and an admin sees no
 // driver option. Each page carries its own screenshot header ("DRIVER
 // JOBS" + a gold avatar button) — the avatar opens a side menu with
-// that role's own options only (driver: name, My Jobs, Earnings,
+// that role's own options only (driver: name, Find Jobs, Earnings,
 // Contact Us, Log out; admin: Lock / Log out). The driver menu never
 // contains anything admin-related. The only place both options appear
 // together is the landing page — and a logged-in driver is sent
@@ -146,8 +147,18 @@ export default function App() {
     registerServiceWorker()
   }, [])
 
+  // Left-edge swipe = back (mobile, Faraz, 7 Dec 2026): a swipe right
+  // starting at the very left edge goes back one step, same as the
+  // phone back button. Registered once for both portals.
+  useEffect(() => {
+    initEdgeSwipeBack()
+  }, [])
+
   function go(p) {
     const target = resolvePath(p === '/estimate' ? '/admin' : p)
+    // A portal change drops every open overlay layer — the stack belongs
+    // to the screen that pushed it, never to the next one.
+    clearLayers()
     if (window.location.pathname !== target) {
       window.history.pushState(null, '', target)
     }
@@ -164,7 +175,7 @@ export default function App() {
 
   // --- Side-menu actions (role's own options only) ---
   function driverMenuAction(view) {
-    // Switch the driver page's section (My Jobs / Earnings / Contact Us)
+    // Switch the driver page's section (Find Jobs / Earnings / Contact Us)
     // without leaving the portal.
     window.dispatchEvent(new CustomEvent('ek415:driver-view', { detail: view }))
     setMenuOpen(false)
@@ -214,7 +225,7 @@ export default function App() {
           subtitle={driverLogin ? 'Driver · EK415' : 'Log in with your User ID + PIN'}
         >
           <button type="button" className="drawer-item" onClick={() => driverMenuAction('mine')}>
-            My Jobs
+            Find Jobs
           </button>
           <button type="button" className="drawer-item" onClick={() => driverMenuAction('earnings')}>
             My Earnings
