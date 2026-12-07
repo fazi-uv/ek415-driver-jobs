@@ -708,6 +708,34 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
     Code commit 786f02ea2d5f382c87a845b9442d36534d5eae35, Worker
     deployment e7957ad63ea841e89316085e4b2a8cd9 (API upload), Pages
     deployment 65b89153-6ce2-4c99-9e37-1b42c343653b (all stages success).
+10ad. Automatic "I accept this job" chat message (7 Dec 2026, evening —
+    Faraz: "jab bhi koi driver job accept kare to uski chat se Admin
+    Panel par automatic message aana chahiye — 'I accept this job' aur
+    us job ki saari details"). Backend-only change in the accept
+    handler (`POST /api/jobs/:id/accept`): on a successful accept the
+    Worker inserts ONE message into that driver's chat thread
+    (sender_role 'driver', is_read 0) — "I accept this job" + pickup →
+    drop-off, suburb, date ("Mon 7 Dec 2026"), time ("09:30 AM"),
+    pay ("$90") — so it appears INSIDE the in-app chat box on both
+    sides: Admin sees it in that driver's thread, the driver sees it in
+    Contact Us. It is a plain unread driver message, so the Messages
+    unread badge and the "tun" ding fire through the normal 15s poll,
+    and the existing "Job accepted" push already notifies Faraz's phone
+    — no second push is fired for the message (one acceptance, one
+    message, one push). Exactly-once is enforced in the DB: the accept
+    UPDATE is now conditional (`WHERE id = ? AND status = 'posted'`)
+    and the message is inserted only when that update actually took the
+    job, so a double-tap, a retry, or two drivers accepting at the same
+    instant can never create a second message (the loser gets 409).
+    No frontend change — chat bubbles already render multi-line text
+    (`.chat-body` is `pre-wrap`). Verified with the real Worker code
+    against in-memory SQLite (`node scripts/test-worker.mjs`, full suite
+    passes): accept posts exactly one message, from the driver, unread,
+    with all four details; the admin thread list shows it unread (1/1);
+    a re-accept (409) adds no second message. Manual/chip-assigned jobs
+    never pass through accept, so they post no message.
+    Code commit 2ae8c429084c5b0f1d04c3dd9cafb6af441b0fa7, Worker
+    deployment TBD (API upload). No Pages deploy needed (backend only).
 11. `/estimate` redirects to `/admin` — there is no standalone Estimate
     portal (two portals only: Admin + Driver).
 
