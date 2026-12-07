@@ -175,6 +175,30 @@ input[type='time']::-webkit-calendar-picker-indicator {
   opacity: 0.9;
   filter: invert(72%) sepia(55%) saturate(650%) hue-rotate(3deg) brightness(1.05);
 }
+/* iOS Safari (WebKit) date/time alignment — the overflow fix above
+   (min-width: 0) verified clean in Chromium, but Safari centres the
+   value: its UA stylesheet sets
+   ::-webkit-date-and-time-value { text-align: center; width: 100% }
+   and text-align on the <input> itself cannot override it — so on
+   Faraz's iPhone the Date value sat in the middle of its box while
+   Pickup / Drop-off / Suburb / Pay are left-aligned, and the Time box
+   looked empty/unset. Target the shadow-DOM value directly, and strip
+   Safari's extra inner padding so the boxes are the same height as
+   the text fields (cf. Tailwind Forms / Bootstrap workarounds for
+   WebKit bugs 139848 / 198959). */
+input[type='date']::-webkit-date-and-time-value,
+input[type='time']::-webkit-date-and-time-value {
+  text-align: left;
+  min-height: 1.5em;
+}
+input[type='date']::-webkit-datetime-edit,
+input[type='time']::-webkit-datetime-edit {
+  padding: 0;
+}
+input[type='date']::-webkit-datetime-edit-fields-wrapper,
+input[type='time']::-webkit-datetime-edit-fields-wrapper {
+  padding: 0;
+}
 /* Date + Time fields never overflow the screen (Faraz, iPhone 12 Pro Max,
    7 Dec 2026 — the Time field ran off the screen everywhere, not just in
    Post a Job). Native date/time pickers have a large intrinsic width on

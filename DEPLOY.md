@@ -349,6 +349,30 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
     compact tables, gold header rule, page-break-safe rows). The
     Date/Time fix (10p), homepage "+ Add a Job" and the round +
     Post wiring are untouched — verified in the new bundle.
+10r. iOS Safari centres Date/Time values (7 Dec 2026, evening — Faraz:
+    "same issue, Date/Time wala nahi set ho raha"). The overflow fix
+    (10p) IS live — live CSS `index-C-fARpNM.css` has the min-width:0
+    rules, single CSS bundle, Cache-Control max-age=0 so no stale
+    cache, all four usages covered — and headless Chromium measured
+    zero overflow. The remaining defect is WebKit-only, not width:
+    Safari's UA stylesheet sets
+    `::-webkit-date-and-time-value { text-align: center; width: 100% }`
+    and text-align on the input cannot override it, so "Dec 7, 2026"
+    sat in the middle of its box while Pay / Suburb etc are
+    left-aligned (exactly Faraz's Add Job screenshot); WebKit also
+    adds its own padding on `::-webkit-datetime-edit` /
+    `fields-wrapper`, so the boxes render a different height from the
+    48px text fields. Live CSS had zero rules for either pseudo-element.
+    Fix is CSS-only (`index.css`, right after the
+    calendar-picker-indicator rule): the date-and-time-value is forced
+    left-aligned with min-height 1.5em, and the datetime-edit /
+    fields-wrapper padding is stripped to 0. Time still starts empty
+    by design (`time: ''` in both forms) — no default time invented.
+    Date/Time stay on separate full-width rows in every form, same
+    left gutter/padding as Pickup / Drop-off / Suburb / Pay, no glow;
+    drivers part, homepage "+ Add a Job" and the round + Post wiring
+    untouched. Final visual check still needs Faraz's iPhone 12 Pro
+    Max (no WebKit test available here; Blink only).
 11. `/estimate` redirects to `/admin` — there is no standalone Estimate
     portal (two portals only: Admin + Driver).
 
