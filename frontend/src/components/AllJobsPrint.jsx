@@ -12,7 +12,12 @@ import { fmtMoney, fmtDay, fmtTime12, fmtDate, todayISO } from '../lib.js'
 // nothing hardcoded. Daily totals, the week total and every driver's
 // total all come from the same jobs, so they reconcile: the day totals
 // add up to the week total, and the driver sections (+ any jobs not
-// accepted yet) add up to the same week total. Fulfilled state shows
+// accepted yet) add up to the same week total. Every driver section
+// starts with its own at-a-glance column — Jobs performed, Total
+// earned, Paid, Still owed — so one look shows how many jobs that
+// driver did and how much they earned, and below it the section lists
+// each of that driver's jobs (date, route, suburb, amount) with the
+// driver's total underneath (Faraz, 7 Dec 2026). Fulfilled state shows
 // as "JNF" (Job not fulfilled), never "GNF".
 //
 // report = {
@@ -171,11 +176,32 @@ export default function AllJobsPrint({ report, onDone }) {
               {s.jobs.length} job{s.jobs.length !== 1 ? 's' : ''} · {fmtMoney(s.total)}
             </span>
           </h3>
+          {/* This driver's own column, at a glance (Faraz, 7 Dec 2026):
+              how many jobs they performed and how much they earned —
+              jobs count + total amount, plus Paid vs Still owed. */}
+          <div className="aj-driver-summary">
+            <div>
+              <span>Jobs performed</span>
+              <strong>{s.jobs.length}</strong>
+            </div>
+            <div>
+              <span>Total earned</span>
+              <strong>{fmtMoney(s.total)}</strong>
+            </div>
+            <div>
+              <span>Paid</span>
+              <strong>{fmtMoney(s.paidTotal)}</strong>
+            </div>
+            <div>
+              <span>Still owed</span>
+              <strong>{fmtMoney(s.owedTotal)}</strong>
+            </div>
+          </div>
           <table className="aj-table">
             <thead>
               <tr>
-                <th>Day</th>
-                <th>Job</th>
+                <th>Date</th>
+                <th>Route</th>
                 <th>Suburb</th>
                 <th className="money">Amount</th>
                 <th>Paid</th>
@@ -222,11 +248,29 @@ export default function AllJobsPrint({ report, onDone }) {
               {fmtMoney(report.unaccepted.total)}
             </span>
           </h3>
+          <div className="aj-driver-summary">
+            <div>
+              <span>Jobs performed</span>
+              <strong>{report.unaccepted.jobs.length}</strong>
+            </div>
+            <div>
+              <span>Total earned</span>
+              <strong>{fmtMoney(report.unaccepted.total)}</strong>
+            </div>
+            <div>
+              <span>Paid</span>
+              <strong>{fmtMoney(0)}</strong>
+            </div>
+            <div>
+              <span>Still owed</span>
+              <strong>{fmtMoney(report.unaccepted.total)}</strong>
+            </div>
+          </div>
           <table className="aj-table">
             <thead>
               <tr>
-                <th>Day</th>
-                <th>Job</th>
+                <th>Date</th>
+                <th>Route</th>
                 <th>Suburb</th>
                 <th className="money">Amount</th>
                 <th>Paid</th>

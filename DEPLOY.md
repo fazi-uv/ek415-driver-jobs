@@ -381,6 +381,24 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
     drivers part, homepage "+ Add a Job" and the round + Post wiring
     untouched. Final visual check still needs Faraz's iPhone 12 Pro
     Max (no WebKit test available here; Blink only).
+10s. All Jobs Print — proper driver column per driver (7 Dec 2026,
+    evening — Faraz clarified: in the print, every driver must have
+    his own proper column/section showing at a glance how many jobs
+    he did and how much he earned, and each driver's section must
+    list every job — date, route/suburb, amount — with his total
+    below). Each driver section now starts with its own at-a-glance
+    summary strip — Jobs performed | Total earned | Paid | Still
+    owed — then lists that driver's jobs (Date, Route
+    pickup → drop-off, Suburb, Amount, Paid, Fulfilled/JNF) with the
+    driver's total underneath; the "Not accepted yet" section has
+    the same strip. Daily totals and the per-week total are
+    unchanged. Verified against the live API for Week One (46 jobs /
+    $3,305, 16 drivers): sections add to $3,305, and per section
+    Paid + Still owed = Total and the strip total = sum of the
+    listed jobs (Ghuman 7 jobs / $485, Shahzaib 7 / $475, Tahir 5 /
+    $400 — all Owed). The Date/Time fix (10p/10r), homepage
+    "+ Add a Job" and the round + Post wiring are untouched —
+    verified in the new bundle.
 11. `/estimate` redirects to `/admin` — there is no standalone Estimate
     portal (two portals only: Admin + Driver).
 

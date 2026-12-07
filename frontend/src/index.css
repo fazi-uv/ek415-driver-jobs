@@ -1289,6 +1289,9 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
   .aj-table tr { break-inside: avoid; }
   .aj-driver-section { break-inside: auto; margin-top: 16px; }
   .aj-driver-head { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; margin: 0 0 6px; break-after: avoid; }
+  .aj-driver-summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; border: 1px solid #999; border-top: 2px solid #b8860b; background: #fdf8ec; padding: 8px 10px; margin-bottom: 8px; break-inside: avoid; }
+  .aj-driver-summary span { display: block; color: #555; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .aj-driver-summary strong { font-size: 15px; }
   .aj-foot { color: #555; font-size: 11px; margin-top: 16px; }
 }
 
