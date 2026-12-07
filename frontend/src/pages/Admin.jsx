@@ -2356,9 +2356,12 @@ function JobEditForm({ job, drivers, onSave, onCancel }) {
             ))}
           </select>
         </label>
-        {/* Date + Time: one full-width row of two equal halves, each
-            exactly the same height, padding and font as every other
-            field — they stay side by side even at 375px. */}
+        {/* Date + Time: SEPARATE full-width rows (Faraz, 7 Dec 2026,
+            live fix — iPhone 12 Pro Max) — Date on its own row above,
+            Time on its own row below, each exactly the same height,
+            padding and font as every other field and aligned with
+            them. Never side by side; the inputs shrink to their row
+            (see the date/time overflow rules in index.css). */}
         <div className="span-2 datetime-row">
           <label>
             Date *

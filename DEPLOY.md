@@ -296,6 +296,34 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
     driver", `post-round-btn`; Week One still 46 jobs / $3,305 via
     the API after deploy. The tap itself needs Faraz's phone check
     (admin PIN session) — no live-browser tap was possible from here.
+10p. Date/Time fields never overflow the screen (7 Dec 2026, evening —
+    Faraz, iPhone 12 Pro Max: "fields set nahi hain, Date aur Time
+    screen se bahar ja rahi hain", then "Time field har taraf aise hi
+    hai" and "sabhi forms mein aisa hi hai", incl. the Range From
+    Nov 30 / To Dec 6 fields going out on the right). Root cause:
+    native date/time pickers have a large intrinsic width on iOS
+    Safari, and a grid item / fieldset / flex child without
+    `min-width: 0` refuses to shrink below it, pushing its row wider
+    than the phone (the page hides sideways scroll, so the field just
+    stuck out / got cut off). Fix is CSS-only (`index.css`, no JSX
+    behaviour change): `.form-grid > *`, `.job-form fieldset`,
+    `.job-form`, `.glass-frame` and `label > input/select/textarea`
+    all get `min-width: 0`; `input[type=date], input[type=time]` get
+    `min-width: 0; max-width: 100%`. Covers every form at once —
+    Post a Job (JobForm), Add Job (AddJobForm), Edit Job
+    (Admin.jsx `.datetime-row`, stale "side by side" comment
+    corrected), and the driver-detail Range filter, whose From/To
+    now stack full-width at ≤520px (was ≤400px, so the 428px iPhone
+    12 Pro Max missed it). Date and Time stay on separate full-width
+    rows in every form, same left gutter and padding as Pickup /
+    Drop-off / Suburb / Pay, no glow. Verified BEFORE pushing with
+    headless Chromium at 375 / 390 / 428px using the real built CSS
+    and the exact markup of all four forms: zero elements stick out,
+    zero document horizontal overflow, and every date/time input's
+    left edge equals its form's Pickup left edge (Range From/To both
+    full-width, right edge inside the screen). Final check still
+    needs Faraz's iPhone (WebKit renders the native pickers; the
+    headless check is Blink).
 11. `/estimate` redirects to `/admin` — there is no standalone Estimate
     portal (two portals only: Admin + Driver).
 

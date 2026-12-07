@@ -165,7 +165,29 @@ input, select, textarea {
   transition: border-color 0.2s ease;
 }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--gold); }
-input[type='date'], input[type='time'] { color-scheme: dark; }
+input[type='date'], input[type='time'] { color-scheme: dark; min-width: 0; max-width: 100%; }
+/* The picker's own calendar / clock icon stays INSIDE the field box,
+   tinted gold like the rest of the form — it never sticks out past
+   the box edge. (Faraz, 7 Dec 2026: "icon box ke andar contained ho".) */
+input[type='date']::-webkit-calendar-picker-indicator,
+input[type='time']::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.9;
+  filter: invert(72%) sepia(55%) saturate(650%) hue-rotate(3deg) brightness(1.05);
+}
+/* Date + Time fields never overflow the screen (Faraz, iPhone 12 Pro Max,
+   7 Dec 2026 — the Time field ran off the screen everywhere, not just in
+   Post a Job). Native date/time pickers have a large intrinsic width on
+   iOS Safari; a grid item, fieldset or flex child without min-width: 0
+   refuses to shrink below that width and pushes its row wider than the
+   phone (the page hides the sideways scroll, so the field just sticks
+   out / gets cut off). These rules let every field shrink to its row:
+   every date/time input, in every form, is a full-width separate row
+   inside the screen, aligned with Pickup / Drop-off / Suburb / Pay. */
+.form-grid > * { min-width: 0; }
+.job-form fieldset { min-width: 0; }
+.job-form, .glass-frame { min-width: 0; }
+label > input, label > select, label > textarea { min-width: 0; }
 label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
 label input, label select, label textarea { font-size: 1rem; font-weight: 400; letter-spacing: 0; text-transform: none; }
 
@@ -729,7 +751,7 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
 .range-filter-row input[type="date"] { min-height: 48px; width: 100%; }
 .range-filter-row .btn { flex: 0 0 auto; min-height: 48px; white-space: nowrap; }
 .range-presets { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; }
-@media (max-width: 400px) {
+@media (max-width: 520px) {
   .range-filter-row { flex-wrap: wrap; }
   .range-filter-row label { flex: 1 1 100%; }
   .range-filter-row .btn { flex: 1 1 100%; }
