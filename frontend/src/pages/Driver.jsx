@@ -8,11 +8,10 @@ import { WeekPicker, BarIcon, initials } from './Admin.jsx'
 import { pushLayer, closeLayer, goBackOne } from '../history.js'
 
 // Admin contact number for the driver's Contact Us chat Call button
-// (Faraz, 7 Dec 2026): the Call button dials this number — but ONLY
-// when a number is set here. None is configured right now, so the
-// button stays HIDDEN rather than showing a dead button. Faraz: give
-// Haider the number and it will appear. Never invent a number here.
-const ADMIN_CONTACT_PHONE = ''
+// (Faraz, 7 Dec 2026): the Call button dials this number. It is used
+// ONLY for the in-chat Call button — never shown anywhere else, and
+// never replaced with an invented number; only Faraz changes it.
+const ADMIN_CONTACT_PHONE = '+61426808094'
 
 // /driver — Drivers Job Portal (drivers only), layout as in screenshots
 // 08/09 (7 Dec 2026): "Find Jobs" (NEW jobs only — the open board a
