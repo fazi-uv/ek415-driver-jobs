@@ -281,6 +281,21 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
     contains "+ Add a Job" and "Pick a driver", zero
     `driver-pick-chip`; live CSS has `.datetime-row` column; Week One
     still 46 jobs / $3,305 via the API after deploy.
+10o. Bottom-bar round + Post opens the form directly (7 Dec 2026,
+    evening — commit `83abc2c`, deployment
+    `933685a6-853e-46e4-98fe-689c24b4ced6`): the round gold + Post
+    button in the middle of the bottom bar used to only switch to the
+    Post tab — Faraz then had to tap "+ Post a Job" again. Now its
+    onClick does `goTab('post'); openPostForm()`, so the full-screen
+    Post a Job form opens at once (same luxury glass overlay as the
+    homepage button, same fields: Pickup, Drop-off, Suburb, Date,
+    Time, Pay — Date/Time on separate rows per 10n). Verified: the
+    committed file at `83abc2c` contains the new onClick; deployment
+    all stages success; new live bundle `index-Bsx4ib14.js` (old
+    `index-B0MnSalW.js`) still contains "+ Add a Job", "Pick a
+    driver", `post-round-btn`; Week One still 46 jobs / $3,305 via
+    the API after deploy. The tap itself needs Faraz's phone check
+    (admin PIN session) — no live-browser tap was possible from here.
 11. `/estimate` redirects to `/admin` — there is no standalone Estimate
     portal (two portals only: Admin + Driver).
 
