@@ -206,7 +206,7 @@ export default function AdminPage() {
     if (!closeLayer('add-driver-form')) setAddOpen(false)
   }
   // Add Job is its OWN form, separate from Post a Job (Faraz, 7 Dec 2026):
-  // the full driver list at the top, pick one, fill in the job — it is
+  // a driver dropdown at the top, pick one, fill in the job — it is
   // added straight to that driver. Same history-layer pattern as the
   // other full-screen forms, so back closes just this form.
   function openAddJob() {
@@ -813,8 +813,12 @@ export default function AdminPage() {
             <button type="button" className="btn btn-gold" onClick={() => { goTab('post'); openPostForm() }}>
               + Post a Job
             </button>
-            <button type="button" className="btn btn-outline" onClick={() => goTab('drivers')}>
-              + Add Driver
+            {/* Homepage: "+ Add a Job" beside "+ Post a Job" (Faraz, 7 Dec
+                2026, live fix) — it opens the separate manual Add Job
+                form. "+ Add Driver" is NOT here any more; it stays in
+                the Drivers section only. */}
+            <button type="button" className="btn btn-outline" onClick={() => openAddJob()}>
+              + Add a Job
             </button>
           </div>
           <div className="card">
@@ -867,8 +871,8 @@ export default function AdminPage() {
               (driver chips, pickup/drop-off with suggestions, suburb,
               date/time, pay, note). On submit the job posts and it goes
               back to the Jobs view, on the new job's week. Beside it,
-              "Add Job" opens the SEPARATE Add Job form (driver list at
-              the top, manual job entry) — Post a Job itself is untouched. */}
+              "Add Job" opens the SEPARATE Add Job form (driver dropdown
+              at the top, manual job entry) — Post a Job itself is untouched. */}
           <div className="dash-actions">
             <button type="button" className="btn btn-gold" onClick={() => openPostForm()}>
               + Post a Job
@@ -1501,9 +1505,9 @@ export default function AdminPage() {
 
       {/* Add Job — its OWN full-screen form (Faraz, 7 Dec 2026), separate
           from Post a Job, which stays exactly as it is. Rendered at the
-          page root so it opens from the Drivers section (and anywhere
-          else it is called from). The full driver list sits at the top
-          of the form; Faraz picks one, fills in the job, and it is added
+          page root so it opens from the homepage and anywhere else it
+          is called from. A driver dropdown sits at the top of the
+          form; Faraz picks one, fills in the job, and it is added
           straight to that driver — it shows in Jobs and Estimate like
           any other job. */}
       {addJobOpen && (

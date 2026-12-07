@@ -187,20 +187,19 @@ export default function JobForm({
                 inputId={`suburb-${i}`}
               />
             </label>
-            {/* Date + Time: one full-width row of two equal halves, each
-                exactly the same height, padding and font as every other
-                field (Faraz, 7 Dec 2026) — they stay side by side even
-                at 375px. */}
-            <div className="span-2 datetime-row">
-              <label>
-                Date *
-                <input type="date" value={row.date} onChange={(e) => setRow(i, { date: e.target.value })} required />
-              </label>
-              <label>
-                Time
-                <input type="time" value={row.time} onChange={(e) => setRow(i, { time: e.target.value })} />
-              </label>
-            </div>
+            {/* Date + Time: SEPARATE full-width rows (Faraz, 7 Dec 2026,
+                live fix — iPhone 12 Pro Max) — Date on its own row
+                above, Time on its own row below, each exactly the
+                same height, padding and font as Pickup / Drop-off /
+                Suburb and aligned with them. Never side by side. */}
+            <label className="span-2">
+              Date *
+              <input type="date" value={row.date} onChange={(e) => setRow(i, { date: e.target.value })} required />
+            </label>
+            <label className="span-2">
+              Time
+              <input type="time" value={row.time} onChange={(e) => setRow(i, { time: e.target.value })} />
+            </label>
             <label className="span-2">
               Pay ($) *
               <input
