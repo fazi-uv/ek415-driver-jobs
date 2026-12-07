@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, getDriverLogin, setDriverLogin } from '../api.js'
 import { showToast } from '../notify.js'
-import { fmtMoney, fmtDateTime, fmtDay, fmtWeekRange, groupByDay, sameJSON, scrollMainToTop, sumPay, todayISO } from '../lib.js'
+import { fmtMoney, fmtDateTime, fmtDay, fmtTime12, fmtWeekRange, groupByDay, sameJSON, scrollMainToTop, sumPay, todayISO } from '../lib.js'
 import LoginPanel from '../components/LoginPanel.jsx'
 import BottomBar from '../components/BottomBar.jsx'
 import { WeekPicker, BarIcon, initials } from './Admin.jsx'
@@ -32,15 +32,6 @@ import { WeekPicker, BarIcon, initials } from './Admin.jsx'
 // a driver only ever sees their own conversation, never other drivers'.
 
 // "09:30" -> "09:30 AM" (screenshot style, zero-padded).
-function fmtTime12(hhmm) {
-  if (!hhmm) return ''
-  const [h, m] = hhmm.split(':').map(Number)
-  if (Number.isNaN(h) || Number.isNaN(m)) return hhmm
-  const ampm = h >= 12 ? 'PM' : 'AM'
-  const h12 = h % 12 === 0 ? 12 : h % 12
-  return `${String(h12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${ampm}`
-}
-
 // "HH:MM" -> minutes since midnight (for sorting / "in progress" logic).
 function timeMinutes(hhmm) {
   if (!hhmm) return 24 * 60 + 1 // untimed jobs sort last
@@ -162,6 +153,15 @@ export default function DriverPage() {
   useEffect(() => {
     weeksRef.current = weeks
   }, [weeks])
+
+  // Fixed chat shell: when the thread loads or a new message arrives,
+  // the messages list scrolls to the newest message (the list is the
+  // only scrollable region; header and input never move).
+  const chatListRef = useRef(null)
+  useEffect(() => {
+    const el = chatListRef.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [thread])
 
   useEffect(() => {
     if (!week) {
@@ -465,7 +465,7 @@ export default function DriverPage() {
                   {markingId === job.id ? 'Saving…' : 'Mark as Done'}
                 </button>
                 <div className="timeline-job-foot">
-                  <span className="badge not-fulfilled">Unfulfilled</span>
+                  <span className="badge not-fulfilled" title="Job not fulfilled">JNF</span>
                   <span className={`badge ${job.paymentStatus}`}>{job.paymentStatus === 'paid' ? 'Paid' : 'Unpaid'}</span>
                 </div>
               </>
@@ -700,7 +700,7 @@ export default function DriverPage() {
           ) : thread.length === 0 ? (
             <p className="muted">No messages yet — say hello below.</p>
           ) : (
-            <ul className="chat-list chat-fullscreen-list">
+            <ul className="chat-list chat-fullscreen-list" ref={chatListRef}>
               <li className="chat-day-pill">
                 {thread[0].createdAt.slice(0, 10) === today ? 'Today' : fmtDay(thread[0].createdAt.slice(0, 10))}
               </li>
@@ -737,10 +737,9 @@ export default function DriverPage() {
       )}
 
       {/* Mobile bottom bar (screenshot 08/09): My Jobs · Earnings · Chat ·
-          Profile. Auto-hiding (Faraz, 7 Dec 2026): hidden by default so
-          it never covers content — the slim "Menu" handle at the bottom
-          edge slides it up, and it hides again when an item is picked or
-          after a few seconds idle. Profile opens the side menu. */}
+          Profile. FIXED (Faraz, 7 Dec 2026): stuck in one place at the
+          bottom, always visible, never moving — all content sits above
+          it. Profile opens the side menu. */}
       <BottomBar label="Driver sections">
           {VIEWS.map((v) => (
             <button

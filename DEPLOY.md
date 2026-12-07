@@ -69,12 +69,12 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
    Drivers tab) + the personal PIN, then Accept the test job → it leaves
    the board and appears in Admin → Estimate under that driver, and in
    Admin → Jobs as "Accepted by <name>" with its pay and time. The driver's
-   My Jobs shows the job with a "GNF" badge (GNF = Job not fulfilled).
+   My Jobs shows the job with a "JNF" badge (JNF = Job not fulfilled).
    Then delete the test job from Admin.
 6. Fulfillment: in Admin → Jobs, the accepted test job shows the two
-   options "GNF" / "Job fulfilled" next to the driver — tap "Job fulfilled"
+   options "JNF" / "Job fulfilled" next to the driver — tap "Job fulfilled"
    → the driver's My Jobs badge flips to "Fulfilled" within ~15s without
-   reloading; tap "GNF" → it flips back. Totals do not change. The same
+   reloading; tap "JNF" → it flips back. Totals do not change. The same
    Jobs tab has a PAY switch per accepted job (Paid / Unpaid) — tap Paid →
    the driver's My Jobs shows "Paid".
 7. Silent refresh: leave both views open — jobs, weeks, estimate and
@@ -93,7 +93,7 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
    filters the drivers list as before.
 8c. Recent Jobs (7 Dec 2026): tapping a Recent job on Home opens a full
    job-detail window (driver, date/time, pickup → drop-off, suburb,
-   note, pay, Fulfilled/GNF + Paid/Unpaid). View only; changes happen
+   note, pay, Fulfilled/JNF + Paid/Unpaid). View only; changes happen
    in Jobs.
 9. Chat: in `/driver` (logged in) tap Contact Us → the chat opens FULL
    SCREEN above the bottom menu bar, with a Back button. Send a test
@@ -105,19 +105,78 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
    plays a short "tun" ding (after a first tap on the page); the Sound
    On/Off toggle is in the admin header.
 10. Mobile 375px: form fields all the same width (single column) and
-    height, no overflow; the bottom menu bar is AUTO-HIDING (7 Dec 2026
-    — hidden by default so it never covers content, slim "Menu" handle
-    at the bottom edge slides it up, hides again on pick or after ~5s
-    idle; content uses the full screen while it is hidden); premium
-    glass look throughout (frosted cards, gold hairlines, readable
-    text). NO glow anywhere.
+    height, no overflow; the bottom menu bar is FIXED (7 Dec 2026 —
+    Faraz's latest instruction, replacing the earlier auto-hide: the
+    bar is stuck in one place at the bottom, always visible, never
+    moving; NO Menu handle; all content sits above it via bottom
+    padding on <main> equal to the bar's height, and the full-screen
+    overlays end above the bar too); premium dark look throughout
+    (flat cards, gold hairlines, readable text). NO glow anywhere.
 10b. Driver detail (7 Dec 2026): tapping a driver in the Drivers tab or
     Jobs → Drivers Jobs opens a NEW full-screen detail window (in-app
     overlay): login strip on top (User ID + PIN, ✎ Edit / Reset PIN,
     auto-save, typed by Faraz), then TODAY / WEEK / MONTH tabs — each
-    shows that period's jobs (pickup → drop-off, time), job count,
-    money total, and Paid vs Still owed split; every job row shows its
-    Paid/Unpaid pill. All numbers from that driver's real D1 jobs.
+    shows that period's jobs, job count, money total, and Paid vs Still
+    owed split in ONE neat fitted summary card; every job row shows all
+    four facts — which job (pickup → drop-off), which day (date/day +
+    time, e.g. Mon 30 Nov · 06:30 AM), which suburb, how much amount ($)
+    — plus its week label and Paid/Unpaid and Fulfilled/JNF pills. The
+    Week tab groups jobs BY WEEK (Week One / Week Two / … with date
+    ranges, newest first, each group headed with label + range + count
+    + total + Paid vs Still owed). The detail is a FULL PAGE that fits:
+    no overflow, no cut-off, no stretched layout (children get
+    min-width: 0, no horizontal scroll). All numbers from that driver's
+    real D1 jobs.
+10d. Add Driver AND Post a Job behind buttons (7 Dec 2026 — Faraz's
+    correction, REPLACES the earlier "Add Driver form at the top"
+    instruction): the Drivers tab shows only ONE gold "+ Add Driver"
+    button and the Post tab only ONE gold "+ Post a Job" button; tapping
+    either opens the whole form FULL-SCREEN (same fields as before;
+    Add Driver: Full Name, Phone, Vehicle, Home Suburb + chips, Notes,
+    User ID + PIN typed by Faraz). On submit success the form closes and
+    goes back to the list/jobs view; on failure it stays open with the
+    typed values kept (DriverForm only resets after a real save;
+    postJobs returns true/false). No big form is ever shown inline in
+    either section. The Dashboard "+ Post a Job" button opens the
+    full-screen form directly.
+10e. JNF, not GNF (7 Dec 2026 — Faraz's correction): everywhere the app
+    said "GNF" for a job not fulfilled it now says "JNF" — "Job Not
+    Fulfilled". No "GNF" string remains in the built bundle (check the
+    live bundle: grep for GNF must return nothing).
+10f. Professional tables (7 Dec 2026): Estimate / Estimated Summary,
+    Drivers list, driver detail job lists and the Jobs table all use the
+    same clean standard — clear header row, even spacing, thin divider
+    lines, amounts right-aligned, bold totals row/footer. Estimate day
+    tables have a <tfoot> day-total row and a grand totals footer card
+    (week total · jobs · Paid / Still owed). Drivers list rows show each
+    driver's jobs + amount right-aligned, with a bold totals footer
+    (footer always matches the search-filtered rows). Jobs cards are
+    compact: date + time together in one line ("Mon 30 Nov · 06:30 AM"),
+    Fulfil + Pay switches side by side on one wrapping row, tight even
+    row height. Same data everywhere — only look and alignment changed.
+10g. Print → PDF invoice (7 Dec 2026): a "Print" button next to the
+    drivers' jobs in the driver detail panel AND in each Estimate driver
+    card, with a Day / Week / Month period selector beside it (default
+    = the period on screen). Tapping Print opens a professional
+    print-friendly invoice and triggers the browser print dialog (Save
+    as PDF): EK415 gold monogram + "EK415 Driver Jobs" header, driver
+    name, User ID, period + date range, job table (day, pickup →
+    drop-off, suburb, amount, Paid/Unpaid, Fulfilled/JNF), totals at the
+    bottom (total jobs, total amount, Paid $X, Still owed $Y). Print CSS
+    shows a clean white invoice on paper with all app chrome hidden;
+    the invoice uses REAL data for that driver/period only.
+10h. Chat fixed shell (7 Dec 2026): the full-screen chat (Admin Messages
+    thread AND Driver Contact Us) is a FIXED 100svh shell — header at
+    the top, message input at the bottom, both always visible and never
+    moving. ONLY the messages list in the middle scrolls (flex: 1,
+    min-height: 0, overflow-y: auto; the shell itself never scrolls),
+    and it scrolls to the newest message when the thread loads or a new
+    message arrives.
+10i. Final professional polish (7 Dec 2026): whole portal reviewed with
+    a professional eye — consistent spacing/padding, aligned columns
+    and buttons, same font sizes/weights for the same kind of text, no
+    cramped or stretched rows, no overlapping or cut-off text, no
+    inconsistent gaps. Black-and-gold premium look, NO glow anywhere.
 10c. Admin lock (7 Dec 2026): the "Admin unlocked / Lock" bar
     (PinBar) was REMOVED from the top of the Admin panel — the lock
     lives ONLY in the profile menu (avatar, top corner → "Lock /

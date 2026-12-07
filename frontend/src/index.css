@@ -7,8 +7,10 @@
 
    Layout rules that stay: the PAGE never scrolls — the app is one
    stable viewport tall (svh) and only <main> scrolls internally;
-   the bottom bar is auto-hiding (hidden by default, slim Menu handle
-   at the bottom edge slides it up). */
+   the bottom bar is FIXED in one place at the bottom of the
+   screen — always visible, stuck, never moving — and <main> always
+   carries bottom padding equal to the bar's height, so no content
+   is ever hidden underneath the bar. */
 
 :root {
   --black: #0b0b0c;
@@ -263,13 +265,46 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
 }
 .day-head span:last-child { color: var(--gold-bright); white-space: nowrap; }
 
+/* Estimate tables — professional (Faraz, 7 Dec 2026): clean aligned
+   columns, a clear header row, thin divider lines between rows only
+   (no full grid), even spacing, amounts right-aligned, and a bold
+   totals row at the bottom of each table. Flat dark, thin borders,
+   no glow. */
 .jobs-table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
-.jobs-table th, .jobs-table td { border: 1px solid var(--border); padding: 0.5rem 0.6rem; text-align: left; vertical-align: top; }
-.jobs-table th { background: var(--black-2); color: var(--muted); font-size: 0.85rem; }
-.jobs-table .money { white-space: nowrap; font-weight: 700; text-align: right; }
-.jobs-table .time { white-space: nowrap; }
+/* Horizontal scroll guard for the Estimate day tables on narrow
+   phones: the table scrolls inside its card instead of being cut off. */
 .table-scroll { overflow-x: auto; max-width: 100%; }
+.jobs-table th, .jobs-table td { padding: 0.7rem 0.75rem; text-align: left; vertical-align: middle; border: none; }
+.jobs-table thead th {
+  background: transparent; color: var(--muted); font-size: 0.78rem; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.06em;
+  border-bottom: 1px solid var(--gold-soft); padding: 0.6rem 0.75rem; white-space: nowrap;
+}
+.jobs-table thead th:nth-child(2), .jobs-table thead th:nth-child(4) { text-align: center; }
+.jobs-table thead th:nth-child(3) { text-align: right; }
+.jobs-table tbody td { border-bottom: 1px solid var(--border); }
+.jobs-table tbody tr:last-child td { border-bottom: none; }
+.jobs-table .money { white-space: nowrap; font-weight: 700; text-align: right; }
+.jobs-table .time { white-space: nowrap; text-align: center; }
+.jobs-table td:nth-child(4) { text-align: center; }
+.jobs-table tfoot td {
+  border-top: 1px solid var(--gold-soft); border-bottom: none;
+  font-weight: 800; padding: 0.7rem 0.75rem;
+}
+.jobs-table tfoot .money { color: var(--gold-bright); }
 .jobs-table td.wrap { overflow-wrap: anywhere; word-break: normal; min-width: 0; }
+/* Bold grand-totals footer under the Estimate tables. */
+.estimate-grand-total {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; flex-wrap: wrap;
+  margin-top: 1rem; padding: 0.7rem 0.9rem; border: 1px solid var(--gold-soft); border-radius: 12px;
+  background: var(--black-2); font-weight: 800; font-size: 0.95rem;
+}
+.estimate-grand-total strong { color: var(--gold-bright); font-size: 1.05rem; }
+.grand-total-row { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; font-size: 1.05rem; font-weight: 800; }
+.grand-total-row strong { font-size: 1.25rem; }
+.grand-total-split { display: flex; justify-content: space-between; gap: 0.5rem; border-top: 1px solid var(--border); padding-top: 0.6rem; margin-top: 0.6rem; font-weight: 700; }
+.grand-total-split .paid { color: var(--ok); }
+.grand-total-split .owed { color: var(--gold-bright); }
 @media (max-width: 520px) {
   .jobs-table { font-size: 0.9rem; }
   .jobs-table th, .jobs-table td { padding: 0.45rem 0.4rem; }
@@ -298,7 +333,7 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
   padding: 0.45rem 0.8rem; cursor: pointer; white-space: nowrap;
   font-family: inherit;
 }
-.pill-opt.gnf-on { background: var(--danger); color: #fff; }
+.pill-opt.jnf-on { background: var(--danger); color: #fff; }
 .pill-opt.fulfilled-on { background: var(--ok); color: #111; }
 .pill-opt.paid-on { background: var(--ok); color: #111; }
 .pill-opt.unpaid-on { background: var(--gold); color: #111; }
@@ -310,19 +345,20 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
   padding: 0.35rem 0.65rem; cursor: pointer; white-space: nowrap;
   font-family: inherit;
 }
-.fulfill-opt.gnf-on { background: var(--danger); border-color: var(--danger); color: #fff; }
+.fulfill-opt.jnf-on { background: var(--danger); border-color: var(--danger); color: #fff; }
 .fulfill-opt.fulfilled-on { background: var(--ok); border-color: var(--ok); color: #111; }
 .pay-opt.paid-on { background: var(--ok); border-color: var(--ok); color: #111; }
 .pay-opt.unpaid-on { background: var(--gold); border-color: var(--gold); color: #111; }
 
 /* --- Mobile bottom bar: icons + labels, Post (+) raised in the centre.
-   Auto-hiding (Faraz, 7 Dec 2026): hidden by default — slid down out
-   of view — so it never covers content; the slim "Menu" handle at the
-   bottom edge slides it up, and it hides again when an item is picked
-   or after a few seconds idle. While hidden the page has NO bottom
-   padding (full-screen content); the padding only applies while the
-   bar is visible (html.bottombar-visible). On phones the top tab row
-   hides and this takes over section switching. --- */
+   FIXED (Faraz, 7 Dec 2026): stuck in one place at the bottom of the
+   screen — always visible, never sliding away, never moving. No
+   hiding behaviour, no handle. The scrollable content area always
+   ends above the bar: <main> carries bottom padding equal to the
+   bar's height at all times on phones (see the media query below),
+   so the last card, button or list item is fully visible above the
+   bar and scrolling stops with everything in view. On phones the
+   top tab row hides and this takes over section switching. --- */
 .bottombar {
   display: none;
   position: fixed;
@@ -334,43 +370,10 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
   padding: 6px 8px calc(8px + env(safe-area-inset-bottom));
   background: #101012;
   border-top: 1px solid var(--border);
-  transform: translateY(calc(100% + 32px));
-  transition: transform 0.28s ease;
   box-sizing: border-box;
 }
-.bottombar.visible { transform: translateY(0); }
-/* Slim handle at the bottom edge — the only way the bar comes up. */
-.bottombar-handle {
-  display: none;
-  position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: 0;
-  z-index: 40;
-  height: 20px;
-  padding: 0 16px;
-  align-items: center;
-  gap: 4px;
-  background: #101012;
-  color: var(--gold-bright);
-  border: 1px solid var(--border);
-  border-bottom: none;
-  border-radius: 10px 10px 0 0;
-  font-size: 0.7rem;
-  font-weight: 700;
-  font-family: inherit;
-  cursor: pointer;
-}
-.bottombar-handle-chevron { font-size: 0.85rem; line-height: 1; }
-/* Transparent layer over the page while the bar is up — tapping
-   anywhere outside the bar hides it again. */
-.bottombar-backdrop {
-  display: none;
-  position: fixed;
-  inset: 0;
-  z-index: 39;
-  background: transparent;
-}
+/* Fixed-bar marker: the bar is pinned to the bottom, always shown. */
+.bottombar-fixed { position: fixed; bottom: 0; }
 .bottombar-inner { display: flex; gap: 0.25rem; max-width: 480px; margin: 0 auto; height: 100%; align-items: stretch; }
 .bottombar button {
   flex: 1 1 0;
@@ -423,10 +426,11 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
 
 @media (max-width: 720px) {
   .bottombar { display: block; }
-  .bottombar-handle { display: flex; }
-  .bottombar-backdrop { display: block; }
   .page-admin .tab-bar, .page-driver .tab-bar { display: none; }
-  html.bottombar-visible main { padding-bottom: calc(64px + 2rem + env(safe-area-inset-bottom)); }
+  /* Fixed bar: content always ends above it — the padding applies at
+     all times, not only while the bar is shown, because the bar never
+     hides. Scrolling stops with the last content fully visible. */
+  main { padding-bottom: calc(64px + 2rem + env(safe-area-inset-bottom)); }
 }
 
 /* --- Login screen (screenshot 02): gold EK monogram, EK415, tagline,
@@ -566,9 +570,24 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
 
 /* --- Drivers tab: search, expandable driver rows + panels --- */
 .driver-search { width: 100%; margin-bottom: 0.75rem; }
-.driver-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
-.driver-list > li { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--black-3); }
-.driver-list > li.open { border-color: var(--gold-soft); }
+/* Drivers list — same professional table styling as the Estimate
+   tables (Faraz, 7 Dec 2026): one bordered table, thin divider
+   lines between rows, even spacing, jobs + amounts right-aligned,
+   and a bold totals row at the bottom. Flat dark, thin borders,
+   no glow. */
+.driver-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--black-3); }
+.driver-list > li { border-bottom: 1px solid var(--border); overflow: hidden; background: var(--black-3); }
+.driver-list > li:last-child { border-bottom: none; }
+.driver-list > li.open { background: var(--black-2); }
+/* When the bold totals row follows the list, the list's bottom
+   corners go square so the two read as one table. */
+.driver-list:has(+ .driver-list-total) { border-radius: 12px 12px 0 0; }
+.driver-list-total {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem;
+  padding: 0.7rem 0.9rem; border: 1px solid var(--border); border-top: none;
+  border-radius: 0 0 12px 12px; background: var(--black-2); font-weight: 800; font-size: 0.95rem;
+}
+.driver-list-total strong { color: var(--gold-bright); font-size: 1.05rem; }
 .driver-head {
   display: flex; align-items: center; gap: 0.6rem; width: 100%;
   background: none; border: none; cursor: pointer; text-align: left;
@@ -581,6 +600,7 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
 }
 .driver-head-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .driver-head-main .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.driver-head-total { flex-shrink: 0; font-size: 0.85rem; font-weight: 700; color: var(--gold-bright); white-space: nowrap; }
 .driver-chev { color: var(--gold-bright); font-size: 0.9rem; }
 .row-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
 .driver-card { margin-bottom: 1rem; }
@@ -614,13 +634,47 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
   font-size: 0.85rem; color: var(--muted);
   border-bottom: 1px solid var(--border); padding-bottom: 0.25rem; margin-bottom: 0.35rem;
 }
-.driver-job-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
-.driver-job-rows li {
-  display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;
-  padding: 0.45rem 0.6rem; border: 1px solid var(--border); border-radius: 10px;
+/* Driver detail job lists — same professional table styling as the
+   Estimate tables (Faraz, 7 Dec 2026): one bordered table, a clear
+   header row, thin divider lines between rows, even spacing,
+   amounts right-aligned. Each row shows day + time + week label,
+   route, suburb and amount, plus the Paid/Unpaid + Fulfilled/JNF
+   pills. Flat dark, thin borders, no glow. */
+.driver-job-rows {
+  list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column;
+  border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
   background: var(--black-2);
 }
-.driver-job-route { flex: 1; min-width: 8rem; overflow-wrap: anywhere; }
+.driver-job-rows li {
+  display: flex; align-items: center; gap: 0.3rem 0.5rem; flex-wrap: wrap;
+  padding: 0.7rem 0.75rem; border-bottom: 1px solid var(--border);
+}
+.driver-job-rows li:last-child { border-bottom: none; }
+/* Column header above a job list: Day · Job · Suburb on the left,
+   Amount right-aligned — matches the row layout below it. */
+.job-rows-head {
+  display: flex; justify-content: space-between; gap: 0.5rem;
+  padding: 0.1rem 0.75rem 0.4rem; color: var(--muted);
+  font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+}
+.driver-job-route { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
+.driver-job-when { flex: 1 1 auto; min-width: 0; font-weight: 700; font-size: 0.9rem; }
+.driver-job-rows .money { margin-left: auto; font-weight: 700; text-align: right; white-space: nowrap; }
+.driver-job-suburb { flex: 1 1 auto; min-width: 0; color: var(--muted); font-size: 0.85rem; }
+.driver-job-rows .driver-job-badges { margin-left: auto; }
+/* Week group inside the driver detail Week tab: one week, its own
+   header (label + date range + count + total) and its job rows. */
+.week-group { margin-bottom: 0.75rem; }
+.week-group:last-child { margin-bottom: 0; }
+.week-group-head {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; flex-wrap: wrap;
+  padding: 0.55rem 0.75rem; background: var(--black-2); border: 1px solid var(--border);
+  border-bottom: none; border-radius: 10px 10px 0 0; font-weight: 700; font-size: 0.9rem;
+}
+.week-group-head .week-group-total { color: var(--gold-bright); white-space: nowrap; }
+.week-group-head .badge.current { background: var(--gold); color: #111; border-color: var(--gold); }
+.week-group-split { flex: 1 1 100%; font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+.week-group .driver-job-rows { border-radius: 0 0 10px 10px; }
 .driver-job-badges { display: flex; gap: 0.3rem; flex-wrap: wrap; }
 
 /* Driver pay summary (Daily / Weekly / Monthly) inside a panel. */
@@ -633,16 +687,22 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
 
 /* Driver detail — full-screen window (Faraz, 7 Dec 2026): opens in-app
    when a driver is tapped in the Drivers tab or Jobs → Drivers Jobs.
-   Covers the bottom bar and handle (z-index above them); its own
-   scroll, Back button at the top. Flat dark, thin borders, no glow. */
+   Its own scroll, Back button at the top. Flat dark, thin borders,
+   no glow. On phones it ends above the fixed bottom bar (see the
+   media query at the end of this file), so the bar stays visible
+   beneath it and no content is covered by it. */
 .driver-detail-overlay {
   position: fixed; inset: 0; z-index: 60;
   display: flex; flex-direction: column; gap: 0.75rem;
   padding: calc(0.75rem + env(safe-area-inset-top)) 1rem calc(1.5rem + env(safe-area-inset-bottom));
   background: var(--black);
   overflow-y: auto;
+  overflow-x: hidden;
   animation: view-in 0.25s ease-out;
 }
+/* Full page that FITS (Faraz, 7 Dec 2026): no child may force the page
+   wider than the screen — no overflow, no cut-off, no stretched layout. */
+.driver-detail-overlay > * { min-width: 0; }
 .driver-detail-head { display: flex; align-items: flex-start; gap: 0.5rem; }
 .driver-detail-head .back-btn { flex-shrink: 0; }
 .driver-detail-overlay .jobs-view-switch { margin-bottom: 0; }
@@ -650,7 +710,7 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
 .period-card { display: flex; flex-direction: column; gap: 0.15rem; }
 .period-total { font-size: 1.6rem; }
 .period-split {
-  display: flex; justify-content: space-between; gap: 0.5rem;
+  display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.25rem 0.5rem;
   border-top: 1px solid var(--border); padding-top: 0.5rem; margin-top: 0.35rem;
   font-size: 0.9rem; font-weight: 700;
 }
@@ -672,17 +732,19 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
 
 /* --- Admin Jobs cards (screenshot 10): avatar + name + $; time · route;
    FULFIL pill switch; PAY pill switch. --- */
-.admin-job-cards { display: flex; flex-direction: column; gap: 0.75rem; }
+.admin-job-cards { display: flex; flex-direction: column; gap: 0.6rem; }
 .admin-job-card {
   background: var(--black-2); border: 1px solid var(--border); border-radius: var(--radius);
-  padding: 0.9rem; display: flex; flex-direction: column; gap: 0.7rem;
+  padding: 0.7rem 0.85rem; display: flex; flex-direction: column; gap: 0.5rem;
 }
 .admin-job-head { display: flex; align-items: center; gap: 0.75rem; }
-.admin-job-head .driver-ava { width: 44px; height: 44px; }
+.admin-job-head .driver-ava { width: 40px; height: 40px; font-size: 0.9rem; }
 .admin-job-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .admin-job-name strong { font-size: 1.05rem; }
 .admin-job-name .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .admin-job-head .money { font-size: 1.2rem; }
+.admin-job-switches { display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; }
+.admin-job-switches .admin-job-switch { flex: 1 1 15rem; }
 .admin-job-switch { display: flex; align-items: center; gap: 0.75rem; }
 .admin-job-switch > span { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.1em; color: var(--muted); text-transform: uppercase; width: 3.5rem; flex-shrink: 0; }
 
@@ -775,7 +837,7 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
 /* --- Phones (375px): every form field EQUAL — same width, same height,
    one clean single column. --- */
 @media (max-width: 560px) {
-  main { padding: 0.75rem 0.75rem 0; }
+  main { padding: 0.75rem 0.75rem calc(64px + 2rem + env(safe-area-inset-bottom)); }
   h2 { font-size: 1.3rem; }
   .card { padding: 0.85rem; }
   .stat-row { gap: 0.5rem; }
@@ -920,21 +982,37 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
 .drawer-item:active { transform: scale(0.99); }
 .drawer-item.danger { color: var(--danger); border-color: rgba(239, 106, 90, 0.5); }
 
-/* --- Full-screen Contact Us chat (driver): above the bottom bar,
-   its own header + Back button, input pinned at the bottom. --- */
+/* --- Full-screen Contact Us chat (driver): a FIXED shell — header at
+   the top, input pinned at the bottom, both always visible and never
+   moving. ONLY the messages list in the middle scrolls (it is the one
+   flex child allowed to shrink, min-height: 0, and the shell itself
+   never scrolls). The admin thread view reuses this same shell
+   (`.chat-view.chat-fullscreen` below). On phones the shell stops
+   above the fixed bottom bar (media query at the end of the file). --- */
 .chat-fullscreen {
   position: fixed; inset: 0; z-index: 50;
   display: flex; flex-direction: column; gap: 0.75rem;
   padding: calc(0.75rem + env(safe-area-inset-top)) 1rem calc(0.75rem + env(safe-area-inset-bottom));
   background: var(--black);
+  overflow: hidden;
   animation: view-in 0.25s ease-out;
 }
-.chat-fullscreen-head { display: flex; align-items: center; gap: 0.75rem; }
+.chat-fullscreen-head { display: flex; align-items: center; gap: 0.75rem; flex-shrink: 0; }
 .chat-fullscreen-title { display: flex; flex-direction: column; gap: 0; }
-.chat-fullscreen-note { margin: 0; }
-.chat-fullscreen-list { flex: 1; overflow-y: auto; margin: 0; }
+.chat-fullscreen-note { margin: 0; flex-shrink: 0; }
+.chat-fullscreen-list { flex: 1; min-height: 0; overflow-y: auto; margin: 0; }
 .chat-fullscreen-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 0.75rem; margin-top: 2rem; }
 .chat-fullscreen .chat-input { flex-shrink: 0; }
+
+/* --- Admin thread view, same fixed chat shell as the driver's: header
+   fixed at top, input fixed at bottom, ONLY the messages list scrolls.
+   (The admin thread renders inside the Messages tab card, but with
+   this class it becomes a fixed full-screen overlay like the driver's
+   chat; on phones it stops above the bottom bar via the media query
+   at the end of the file, which targets .chat-fullscreen.) --- */
+.chat-view.chat-fullscreen .chat-view-head { flex-shrink: 0; margin-bottom: 0; }
+.chat-view.chat-fullscreen .chat-list { flex: 1; min-height: 0; overflow-y: auto; margin: 0; }
+.chat-view.chat-fullscreen .chat-input { flex-shrink: 0; }
 
 /* --- Gentle view changes --- */
 .page-admin > section, .page-driver > section, .page-admin > .card, .page-driver > .card { animation: view-in 0.25s ease-out; }
@@ -1020,3 +1098,68 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
 .notify-settings { padding: 0.6rem 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); margin: 0.4rem 0; }
 .notify-settings-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.6rem; }
 .notify-settings .error { margin: 0.4rem 0 0; }
+
+/* --- Fixed bottom bar: full-screen overlays end above it (phones). ---
+   The bar is always visible, so on phones the driver detail window,
+   the full-screen chat, the full-screen Post a Job form and a tall
+   centred modal must not run under it: the three full-screen
+   overlays stop at the bar's top edge, and the modal backdrop leaves
+   the bar's height clear at the bottom.
+   (Placed at the end of the file so these rules win over the
+   `inset: 0` / `padding: 1rem` shorthands defined above.) */
+@media (max-width: 720px) {
+  .driver-detail-overlay, .chat-fullscreen, .post-job-overlay, .full-form-overlay { bottom: calc(64px + env(safe-area-inset-bottom)); }
+  .modal-backdrop { padding-bottom: calc(64px + 1rem + env(safe-area-inset-bottom)); }
+}
+
+/* --- Post a Job / Add Driver, full-screen (Faraz, 7 Dec 2026): the
+   Post tab shows only one gold "+ Post a Job" button and the Drivers
+   tab only one gold "+ Add Driver" button; tapping either opens the
+   whole form in this full-screen window — same fields as before.
+   Flat dark, thin borders, no glow. --- */
+.post-job-overlay, .full-form-overlay {
+  position: fixed; inset: 0; z-index: 60;
+  display: flex; flex-direction: column; gap: 0.75rem;
+  padding: calc(0.75rem + env(safe-area-inset-top)) 1rem calc(1.5rem + env(safe-area-inset-bottom));
+  background: var(--black);
+  overflow-y: auto;
+  animation: view-in 0.25s ease-out;
+}
+
+/* --- Invoice period picker + Print row (Faraz, 7 Dec 2026): Day /
+   Week / Month pills next to the Print button, in the driver detail
+   panel and on each Estimate driver card. --- */
+.invoice-row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin: 0.5rem 0; }
+.invoice-row .jobs-view-switch { margin-bottom: 0; flex: 1; min-width: 12rem; }
+.invoice-row .jobs-view-switch button { min-height: 40px; font-size: 0.9rem; }
+
+/* --- Print invoice (Faraz, 7 Dec 2026): clean white invoice on paper.
+   Screen: the invoice stays hidden. Print: the whole app chrome
+   (bottom bar, menus, buttons) is hidden and only the invoice shows. */
+.print-invoice { display: none; }
+@media print {
+  body { background: #fff !important; }
+  .app { display: none !important; }
+  .print-invoice {
+    display: block !important; color: #000; background: #fff;
+    font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+    padding: 8px; font-size: 13px;
+  }
+  .inv-head { display: flex; align-items: center; gap: 12px; border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 14px; }
+  .inv-monogram { width: 44px; height: 44px; border: 2px solid #000; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 16px; }
+  .inv-brand { display: flex; flex-direction: column; }
+  .inv-brand strong { font-size: 20px; }
+  .inv-brand span { font-size: 13px; }
+  .inv-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 24px; margin-bottom: 14px; }
+  .inv-meta span { color: #555; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; display: block; }
+  .inv-meta strong { font-size: 13px; }
+  .inv-table { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+  .inv-table th, .inv-table td { border: 1px solid #999; padding: 6px 8px; text-align: left; font-size: 12px; }
+  .inv-table th { background: #eee; }
+  .inv-table .money { text-align: right; white-space: nowrap; }
+  .inv-table tfoot td { font-weight: 700; background: #f5f5f5; }
+  .inv-totals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; border-top: 2px solid #000; padding-top: 10px; }
+  .inv-totals span { display: block; color: #555; font-size: 11px; text-transform: uppercase; }
+  .inv-totals strong { font-size: 15px; }
+  .inv-foot { color: #555; font-size: 11px; margin-top: 16px; }
+}

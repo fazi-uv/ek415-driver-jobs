@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, hasPin, setPin } from '../api.js'
-import { fmtMoney, fmtDay, fmtWeekRange, groupByDay, mondayOf, sameJSON, sumPay, todayISO } from '../lib.js'
+import { fmtMoney, fmtDay, fmtTime12, fmtWeekRange, groupByDay, mondayOf, sameJSON, sumPay, todayISO, weekEndOf } from '../lib.js'
 import JobForm from '../components/JobForm.jsx'
+import InvoicePrint from '../components/Invoice.jsx'
 import { WeekPicker } from './Admin.jsx'
 
 // Estimate view — Faraz's pay view (black & gold).
@@ -26,6 +27,8 @@ export function EstimateView({ adminMode = false, onAuthError } = {}) {
   const [notice, setNotice] = useState('')
   const [adding, setAdding] = useState(false)
   const [pinUnlocked, setPinUnlocked] = useState(hasPin())
+  const [invoicePeriod, setInvoicePeriod] = useState('week') // invoice: 'today' | 'week' | 'month'
+  const [invoice, setInvoice] = useState(null)
 
   const refresh = useCallback(async (weekStart) => {
     setLoading(true)
@@ -188,6 +191,44 @@ export function EstimateView({ adminMode = false, onAuthError } = {}) {
 
   const focusedName = focusedDriver ? est?.drivers.find((d) => d.driverId === focusedDriver)?.name : null
 
+  // Print invoice for one driver and one period only — Day (today's
+  // jobs), Week (this selected week's jobs) or Month (this calendar
+  // month's jobs). Real data for that driver/period only; nothing
+  // sample, nothing hardcoded.
+  const today = todayISO()
+  const monthPrefix = today.slice(0, 7)
+  const monthLabel = new Date(`${monthPrefix}-01T00:00:00`).toLocaleDateString('en-AU', { month: 'long', year: 'numeric' })
+  function buildInvoice(d, kind) {
+    const list =
+      kind === 'today'
+        ? allAccepted.filter((j) => j.driverId === d.driverId && j.date === today)
+        : kind === 'month'
+          ? allAccepted.filter((j) => j.driverId === d.driverId && j.date.startsWith(monthPrefix))
+          : d.jobs
+    const meta =
+      kind === 'today'
+        ? { label: 'One day', range: fmtDay(today) }
+        : kind === 'month'
+          ? { label: monthLabel, range: monthLabel }
+          : { label: est?.label || 'One week', range: est ? fmtWeekRange(est.weekStart, est.weekEnd) : '' }
+    const totalAmount = sumPay(list)
+    const paidTotal = sumPay(list.filter((j) => j.paymentStatus === 'paid'))
+    return {
+      driverName: d.name,
+      userId: drivers.find((x) => x.id === d.driverId)?.username || '',
+      periodLabel: meta.label,
+      periodRange: meta.range,
+      jobs: [...list].sort((a, b) => {
+        if (a.date !== b.date) return a.date < b.date ? 1 : -1
+        return (a.time || '').localeCompare(b.time || '')
+      }),
+      totalJobs: list.length,
+      totalAmount,
+      paidTotal,
+      owedTotal: totalAmount - paidTotal,
+    }
+  }
+
   return (
     <>
       <h3>Estimate — pay summary</h3>
@@ -267,6 +308,24 @@ export function EstimateView({ adminMode = false, onAuthError } = {}) {
               Settle {fmtMoney(d.owed)}
             </button>
           </div>
+          <div className="invoice-row">
+            <div className="jobs-view-switch" role="group" aria-label="Invoice period">
+              {['today', 'week', 'month'].map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  aria-pressed={invoicePeriod === p}
+                  className={invoicePeriod === p ? 'active' : ''}
+                  onClick={() => setInvoicePeriod(p)}
+                >
+                  {p === 'today' ? 'Day' : p === 'week' ? 'Week' : 'Month'}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="btn btn-gold btn-small" onClick={() => setInvoice(buildInvoice(d, invoicePeriod))}>
+              🖨 Print invoice
+            </button>
+          </div>
           {groupByDay(d.jobs).map((g) => (
             <div key={g.date} className="day-group">
               <div className="day-head">
@@ -293,7 +352,7 @@ export function EstimateView({ adminMode = false, onAuthError } = {}) {
                         <span className="muted"> · {job.suburb}</span>
                         {job.details && <div className="muted small">{job.details}</div>}
                       </td>
-                      <td className="time">{job.time || '—'}</td>
+                      <td className="time">{job.time ? fmtTime12(job.time) : '—'}</td>
                       <td className="money">{fmtMoney(job.pay)}</td>
                       <td>
                         <button
@@ -308,11 +367,37 @@ export function EstimateView({ adminMode = false, onAuthError } = {}) {
                     </tr>
                   ))}
                 </tbody>
+                <tfoot>
+                  <tr>
+                    <td colSpan="2">Day total</td>
+                    <td className="money">{fmtMoney(g.total)}</td>
+                    <td>
+                      {g.jobs.length} job{g.jobs.length !== 1 ? 's' : ''}
+                    </td>
+                  </tr>
+                </tfoot>
               </table></div>
             </div>
           ))}
         </div>
       ))}
+
+      {est && visibleDrivers.length > 0 && (
+        <div className="estimate-grand-total">
+          <span>
+            {est.label} · {fmtWeekRange(est.weekStart, est.weekEnd)}
+          </span>
+          <span>
+            {est.jobCount} jobs · <strong>{fmtMoney(est.grandTotal)}</strong>
+          </span>
+          <span>
+            Paid {fmtMoney(est.drivers.reduce((s, d) => s + (d.paid || 0), 0))} · Still owed{' '}
+            {fmtMoney(est.drivers.reduce((s, d) => s + (d.owed || 0), 0))}
+          </span>
+        </div>
+      )}
+
+      <InvoicePrint invoice={invoice} onDone={() => setInvoice(null)} />
 
       <div className="card">
         <h3>Add a job manually</h3>

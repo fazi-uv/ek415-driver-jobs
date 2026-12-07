@@ -64,6 +64,27 @@ export function mondayOf(iso) {
   return `${yy}-${mm}-${dd}`
 }
 
+/** "HH:MM" (24h) -> "06:30 AM" (12h) for display. */
+export function fmtTime12(hhmm) {
+  if (!hhmm) return ''
+  const [h, m] = hhmm.split(':').map(Number)
+  if (Number.isNaN(h) || Number.isNaN(m)) return hhmm
+  const ampm = h >= 12 ? 'PM' : 'AM'
+  const h12 = h % 12 === 0 ? 12 : h % 12
+  return `${String(h12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${ampm}`
+}
+
+/** Sunday (YYYY-MM-DD) of the week starting `weekStart` (a Monday). */
+export function weekEndOf(weekStart) {
+  if (!weekStart) return ''
+  const [y, m, d] = weekStart.split('-').map(Number)
+  const dt = new Date(y, m - 1, d + 6)
+  const yy = dt.getFullYear()
+  const mm = String(dt.getMonth() + 1).padStart(2, '0')
+  const dd = String(dt.getDate()).padStart(2, '0')
+  return `${yy}-${mm}-${dd}`
+}
+
 /** Scroll the app's scrollable <main> to the top (the page itself never
     scrolls — see the stable-shell rules in index.css). Falls back to the
     window for any page without a <main>. */

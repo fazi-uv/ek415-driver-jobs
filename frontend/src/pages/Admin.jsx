@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, hasPin, setPin } from '../api.js'
-import { fmtMoney, fmtDate, fmtDateTime, fmtDay, fmtWeekRange, groupByDay, mondayOf, sameJSON, scrollMainToTop, sumPay, todayISO } from '../lib.js'
+import { fmtMoney, fmtDate, fmtDateTime, fmtDay, fmtTime12, fmtWeekRange, groupByDay, mondayOf, sameJSON, scrollMainToTop, sumPay, todayISO, weekEndOf } from '../lib.js'
 import JobForm from '../components/JobForm.jsx'
 import LoginPanel from '../components/LoginPanel.jsx'
 import BottomBar from '../components/BottomBar.jsx'
 import SuburbInput from '../components/SuburbInput.jsx'
+import InvoicePrint from '../components/Invoice.jsx'
 import { EstimateView } from './Estimate.jsx'
 
 // /admin — Faraz only. Login screen (User ID "fraz admin" + admin PIN),
@@ -34,7 +35,7 @@ import { EstimateView } from './Estimate.jsx'
 // notification badge on their row. Tapping a driver opens the two-way chat
 // with them; Faraz replies there and the driver sees the reply in their
 // Contact Us tab. One thread per driver, always.
-// FULFILMENT + PAY: in Jobs, each accepted job has a FULFIL switch (GNF =
+// FULFILMENT + PAY: in Jobs, each accepted job has a FULFIL switch (JNF =
 // Job not fulfilled / Job fulfilled) and a PAY switch (Paid / Unpaid). Both
 // auto-save on tap; the driver sees the same state in My Jobs.
 const TABS = [
@@ -122,6 +123,8 @@ export default function AdminPage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [posting, setPosting] = useState(false)
+  const [postOpen, setPostOpen] = useState(false) // full-screen Post a Job form open
+  const [addOpen, setAddOpen] = useState(false) // full-screen Add Driver form open
   const [editingJob, setEditingJob] = useState(null) // job being edited
   const [detailJob, setDetailJob] = useState(null) // Recent job tapped → full job detail
   const [editingDriver, setEditingDriver] = useState(null) // driver being edited
@@ -163,6 +166,15 @@ export default function AdminPage() {
   useEffect(() => {
     selectedThreadRef.current = selectedThread
   }, [selectedThread])
+
+  // Fixed chat shell: when the thread loads or a new message arrives,
+  // the messages list scrolls to the newest message (the list is the
+  // only scrollable region; header and input never move).
+  const chatListRef = useRef(null)
+  useEffect(() => {
+    const el = chatListRef.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [threadMessages])
 
   // A pop-up banner dismisses itself after 10s (Faraz can also tap ✕ or
   // open the chat — either way it goes away and the badge stays).
@@ -391,6 +403,21 @@ export default function AdminPage() {
     }
   }, [unlocked, week])
 
+  // Add a driver (Add Driver form). Returns true on success, false on
+  // failure — the full-screen form closes only on success, so a failed
+  // save keeps the form (and what Faraz typed) on screen.
+  async function saveNewDriver(data) {
+    try {
+      const d = await api.createDriver(data)
+      setDrivers((ds) => [...ds, d])
+      setNotice(`Driver ${d.name} added.`)
+      return true
+    } catch (err) {
+      if (!handleAuthError(err)) setError(err.message)
+      return false
+    }
+  }
+
   async function postJobs(rows, { reset }) {
     setError('')
     setNotice('')
@@ -416,14 +443,16 @@ export default function AdminPage() {
       if (postedWeek && postedWeek !== week) setWeek(postedWeek)
       const js = await api.listJobs({ week: targetWeek })
       setJobs(js)
+      return true
     } catch (err) {
       if (!handleAuthError(err)) setError(err.message)
+      return false
     } finally {
       setPosting(false)
     }
   }
 
-  // Job fulfillment: Faraz taps "Job fulfilled" / "GNF" on an accepted job.
+  // Job fulfillment: Faraz taps "Job fulfilled" / "JNF" on an accepted job.
   async function setJobFulfilled(job, fulfilled) {
     if (job.fulfilled === fulfilled) return
     try {
@@ -522,6 +551,47 @@ export default function AdminPage() {
   const weekTotalAll = sumPay(acceptedAll.filter((j) => j.weekStart === thisMonday))
   const monthTotal = sumPay(acceptedAll.filter((j) => j.date.slice(0, 7) === thisMonth))
   const owedTotal = sumPay(acceptedAll.filter((j) => j.paymentStatus === 'owed'))
+
+  // Per-driver totals for the Drivers list (all accepted jobs, any
+  // week) — shown right-aligned in each driver's row, with a bold
+  // totals footer under the list. Same data as everywhere else.
+  const driverTotals = useMemo(() => {
+    const m = new Map()
+    for (const j of acceptedAll) {
+      const e = m.get(j.driverId) || { count: 0, total: 0 }
+      e.count += 1
+      e.total += Number(j.pay) || 0
+      m.set(j.driverId, e)
+    }
+    return m
+  }, [acceptedAll])
+  // Drivers list search (same fields as before) — the list, its header
+  // and its totals footer all read from this one filtered list, so the
+  // footer always matches the rows on screen.
+  const visibleDrivers = useMemo(() => {
+    const q = driverSearch.trim().toLowerCase()
+    if (!q) return drivers
+    return drivers.filter(
+      (d) =>
+        d.name.toLowerCase().includes(q) ||
+        (d.username || '').toLowerCase().includes(q) ||
+        (d.vehicle || '').toLowerCase().includes(q) ||
+        (d.homeSuburb || '').toLowerCase().includes(q) ||
+        (d.notes || '').toLowerCase().includes(q),
+    )
+  }, [drivers, driverSearch])
+  const visibleTotals = useMemo(() => {
+    let jobs = 0
+    let total = 0
+    for (const d of visibleDrivers) {
+      const t = driverTotals.get(d.id)
+      if (t) {
+        jobs += t.count
+        total += t.total
+      }
+    }
+    return { jobs, total }
+  }, [visibleDrivers, driverTotals])
   const recentJobs = [...acceptedAll]
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
     .slice(0, 5)
@@ -638,7 +708,7 @@ export default function AdminPage() {
             </div>
           </div>
           <div className="dash-actions">
-            <button type="button" className="btn btn-gold" onClick={() => setTab('post')}>
+            <button type="button" className="btn btn-gold" onClick={() => { setTab('post'); setPostOpen(true) }}>
               + Post a Job
             </button>
             <button type="button" className="btn btn-outline" onClick={() => setTab('drivers')}>
@@ -690,7 +760,38 @@ export default function AdminPage() {
             <h2 className="screen-head-title plain" style={{ flex: 1 }}>Post a Job</h2>
           </div>
           <p className="muted small">No driver picked? The job goes on the open board — any driver can accept it. Pick a driver chip to send it straight to them.</p>
-          <JobForm drivers={drivers} showDriver={false} onSubmit={postJobs} submitLabel="Post job" submitting={posting} />
+          {/* Post a Job lives behind ONE gold button (Faraz, 7 Dec 2026):
+              the form itself opens full-screen — same fields as before
+              (driver chips, pickup/drop-off with suggestions, suburb,
+              date/time, pay, note). On submit the job posts and it goes
+              back to the Jobs view, on the new job's week. */}
+          <button type="button" className="btn btn-gold" onClick={() => setPostOpen(true)}>
+            + Post a Job
+          </button>
+          {postOpen && (
+            <div className="post-job-overlay" role="dialog" aria-label="Post a job">
+              <div className="screen-head">
+                <button type="button" className="back-btn" onClick={() => setPostOpen(false)} aria-label="Back">
+                  ‹
+                </button>
+                <h2 className="screen-head-title plain" style={{ flex: 1 }}>Post a Job</h2>
+              </div>
+              <p className="muted small">No driver picked? The job goes on the open board — any driver can accept it. Pick a driver chip to send it straight to them.</p>
+              <JobForm
+                drivers={drivers}
+                showDriver={false}
+                onSubmit={async (rows, opts) => {
+                  const ok = await postJobs(rows, opts)
+                  if (ok) {
+                    setPostOpen(false)
+                    setTab('jobs')
+                  }
+                }}
+                submitLabel="Post job"
+                submitting={posting}
+              />
+            </div>
+          )}
         </div>
       )}
 
@@ -701,20 +802,35 @@ export default function AdminPage() {
               <button type="button" className="back-btn" onClick={() => setTab('home')} aria-label="Back to Home">
                 ‹
               </button>
-              <h2 className="screen-head-title plain" style={{ flex: 1 }}>Add Driver</h2>
+              <h2 className="screen-head-title plain" style={{ flex: 1 }}>Drivers</h2>
             </div>
-            <DriverForm
-              drivers={drivers}
-              onSave={async (data) => {
-                try {
-                  const d = await api.createDriver(data)
-                  setDrivers((ds) => [...ds, d])
-                  setNotice(`Driver ${d.name} added.`)
-                } catch (err) {
-                  if (!handleAuthError(err)) setError(err.message)
-                }
-              }}
-            />
+            {/* Add Driver lives behind ONE button (Faraz, 7 Dec 2026 — this
+                REPLACES the earlier "form at the top" instruction): no big
+                form inline. Tapping opens the full Add Driver form
+                FULL-SCREEN — same fields as before (Full Name, Phone,
+                Vehicle, Home Suburb + chips, Notes, User ID + PIN typed by
+                Faraz). On submit the driver is added and it goes back to
+                the drivers list. Same pattern as Post a Job. */}
+            <button type="button" className="btn btn-gold" onClick={() => setAddOpen(true)}>
+              + Add Driver
+            </button>
+            {addOpen && (
+              <div className="full-form-overlay" role="dialog" aria-label="Add driver">
+                <div className="screen-head">
+                  <button type="button" className="back-btn" onClick={() => setAddOpen(false)} aria-label="Back">
+                    ‹
+                  </button>
+                  <h2 className="screen-head-title plain" style={{ flex: 1 }}>Add Driver</h2>
+                </div>
+                <DriverForm
+                  drivers={drivers}
+                  onSave={async (data) => {
+                    const ok = await saveNewDriver(data)
+                    if (ok) setAddOpen(false)
+                  }}
+                />
+              </div>
+            )}
           </div>
           <div className="card">
             <div className="section-head">
@@ -733,22 +849,18 @@ export default function AdminPage() {
               aria-label="Search drivers"
             />
             {drivers.length === 0 ? (
-              <p className="muted">No drivers yet — add one above.</p>
+              <p className="muted">No drivers yet — add one with the button above.</p>
             ) : (
+              <>
+              <div className="job-rows-head">
+                <span>Driver</span>
+                <span>Jobs · Amount</span>
+              </div>
               <ul className="driver-list">
-                {drivers
-                  .filter((d) => {
-                    const q = driverSearch.trim().toLowerCase()
-                    if (!q) return true
+                {visibleDrivers
+                  .map((d) => {
+                    const t = driverTotals.get(d.id) || { count: 0, total: 0 }
                     return (
-                      d.name.toLowerCase().includes(q) ||
-                      (d.username || '').toLowerCase().includes(q) ||
-                      (d.vehicle || '').toLowerCase().includes(q) ||
-                      (d.homeSuburb || '').toLowerCase().includes(q) ||
-                      (d.notes || '').toLowerCase().includes(q)
-                    )
-                  })
-                  .map((d) => (
                     <li key={d.id} className={openDriverId === d.id ? 'open' : ''}>
                       <button type="button" className="driver-head" onClick={() => toggleDriverPanel(d)} aria-expanded={openDriverId === d.id}>
                         <span className="driver-ava" aria-hidden="true">{initials(d.name)}</span>
@@ -760,12 +872,16 @@ export default function AdminPage() {
                             {d.vehicle ? ` · ${d.vehicle}` : ''}
                           </span>
                         </span>
+                        <span className="driver-head-total">
+                          {t.count} job{t.count !== 1 ? 's' : ''} · {fmtMoney(t.total)}
+                        </span>
                         <span className="driver-chev" aria-hidden="true">{openDriverId === d.id ? '▴' : '▾'}</span>
                       </button>
                       {openDriverId === d.id && (
                         <DriverPanel
                           driver={d}
                           jobs={driverJobs[d.id] || null}
+                          weeks={weeks}
                           onSaveLogin={saveDriverLogin}
                           onEdit={() => setEditingDriver(d)}
                           onDelete={() => deleteDriver(d)}
@@ -773,8 +889,20 @@ export default function AdminPage() {
                         />
                       )}
                     </li>
-                  ))}
+                    )
+                  })}
               </ul>
+              <div className="driver-list-total">
+                <span>
+                  {visibleDrivers.length} driver{visibleDrivers.length !== 1 ? 's' : ''}
+                </span>
+                <span>
+                  <strong>
+                    {visibleTotals.jobs} jobs · {fmtMoney(visibleTotals.total)}
+                  </strong>
+                </span>
+              </div>
+              </>
             )}
             {editingDriver && (
               <div className="modal-backdrop" onClick={() => setEditingDriver(null)}>
@@ -852,7 +980,7 @@ export default function AdminPage() {
                 </p>
               )}
               <p className="muted small">
-                GNF = Job not fulfilled. Tap a FULFIL or PAY switch — it saves automatically, and the driver sees the
+                JNF = Job not fulfilled. Tap a FULFIL or PAY switch — it saves automatically, and the driver sees the
                 same state in My Jobs.
               </p>
               {jobs.length === 0 ? (
@@ -874,8 +1002,9 @@ export default function AdminPage() {
                             <span className="admin-job-name">
                               <strong>{job.driverName || 'Not accepted yet'}</strong>
                               <span className="muted small">
-                                {job.time ? `${job.time} · ` : ''}
-                                {job.pickup ? `${job.pickup} → ` : ''}
+                                {fmtDay(job.date)}
+                                {job.time ? ` · ${fmtTime12(job.time)}` : ''}
+                                {job.pickup ? ` · ${job.pickup} → ` : ' · '}
                                 {job.dropoff || job.suburb}
                               </span>
                             </span>
@@ -883,6 +1012,7 @@ export default function AdminPage() {
                           </div>
                           {job.status === 'accepted' ? (
                             <>
+                              <div className="admin-job-switches">
                               <div className="admin-job-switch">
                                 <span>Fulfil</span>
                                 <span className="pill-switch" role="group" aria-label={`Fulfillment for ${job.suburb} job`}>
@@ -896,13 +1026,13 @@ export default function AdminPage() {
                                   </button>
                                   <button
                                     type="button"
-                                    className={job.fulfilled ? 'pill-opt' : 'pill-opt gnf-on'}
+                                    className={job.fulfilled ? 'pill-opt' : 'pill-opt jnf-on'}
                                     aria-pressed={!job.fulfilled}
                                     title="Job not fulfilled"
                                     aria-label="Job not fulfilled"
                                     onClick={() => setJobFulfilled(job, false)}
                                   >
-                                    ✕ GNF
+                                    ✕ JNF
                                   </button>
                                 </span>
                               </div>
@@ -926,6 +1056,7 @@ export default function AdminPage() {
                                     ✕ Unpaid
                                   </button>
                                 </span>
+                              </div>
                               </div>
                             </>
                           ) : (
@@ -956,6 +1087,11 @@ export default function AdminPage() {
               {drivers.length === 0 ? (
                 <p className="muted">No drivers yet — add one in the Drivers tab.</p>
               ) : (
+                <>
+                <div className="job-rows-head">
+                  <span>Driver</span>
+                  <span>Jobs · Amount</span>
+                </div>
                 <ul className="driver-list">
                   {drivers.map((d) => {
                     const dj = acceptedAll.filter((j) => j.driverId === d.id)
@@ -985,6 +1121,7 @@ export default function AdminPage() {
                           <DriverPanel
                             driver={d}
                             jobs={driverJobs[d.id] || null}
+                            weeks={weeks}
                             onSaveLogin={saveDriverLogin}
                             onEdit={() => setEditingDriver(d)}
                             onDelete={() => deleteDriver(d)}
@@ -995,6 +1132,17 @@ export default function AdminPage() {
                     )
                   })}
                 </ul>
+                <div className="driver-list-total">
+                  <span>
+                    {drivers.length} driver{drivers.length !== 1 ? 's' : ''}
+                  </span>
+                  <span>
+                    <strong>
+                      {acceptedAll.length} jobs · {fmtMoney(sumPay(acceptedAll))}
+                    </strong>
+                  </span>
+                </div>
+                </>
               )}
             </>
           )}
@@ -1083,7 +1231,7 @@ export default function AdminPage() {
             </h3>
           </div>
           {selectedThread ? (
-            <div className="chat-view">
+            <div className="chat-view chat-fullscreen">
               {(() => {
                 const t = threads.find((x) => x.driverId === selectedThread)
                 const d = drivers.find((x) => x.id === selectedThread)
@@ -1115,7 +1263,7 @@ export default function AdminPage() {
               ) : threadMessages.length === 0 ? (
                 <p className="muted">No messages in this conversation yet.</p>
               ) : (
-                <ul className="chat-list">
+                <ul className="chat-list" ref={chatListRef}>
                   <li className="chat-day-pill">
                     {threadMessages.length && threadMessages[0].createdAt.slice(0, 10) === today ? 'Today' : fmtDay(threadMessages[0]?.createdAt.slice(0, 10) || today)}
                   </li>
@@ -1185,12 +1333,10 @@ export default function AdminPage() {
       )}
 
       {/* Mobile bottom bar (screenshot): Home · Drivers · Post (round gold
-          + button, raised in the centre) · Weeks · Chat. Auto-hiding
-          (Faraz, 7 Dec 2026): hidden by default so it never covers
-          content — the slim "Menu" handle at the bottom edge slides it
-          up, and it hides again when an item is picked or after a few
-          seconds idle. On phones the top tab row hides and this bar
-          takes over. */}
+          + button, raised in the centre) · Weeks · Chat. FIXED (Faraz,
+          7 Dec 2026): stuck in one place at the bottom, always visible,
+          never moving — all content sits above it. On phones the top
+          tab row hides and this bar takes over. */}
       <BottomBar label="Admin sections">
           {BOTTOM_TABS.map((t) =>
             t.round ? (
@@ -1252,7 +1398,7 @@ export default function AdminPage() {
 
       {/* Full job detail (Faraz, 7 Dec 2026): tapping a Recent job on
           Home opens the whole job — driver, date/time, route, note,
-          pay, and its Fulfilled/GNF + Paid/Unpaid state. View only;
+          pay, and its Fulfilled/JNF + Paid/Unpaid state. View only;
           changes happen in Jobs. */}
       {detailJob && (
         <div className="modal-backdrop" onClick={() => setDetailJob(null)}>
@@ -1298,7 +1444,7 @@ export default function AdminPage() {
                   {detailJob.fulfilled ? (
                     <span className="badge fulfilled">✓ Fulfilled</span>
                   ) : (
-                    <span className="badge not-fulfilled" title="Job not fulfilled">GNF</span>
+                    <span className="badge not-fulfilled" title="Job not fulfilled">JNF</span>
                   )}
                   <span className={`badge ${detailJob.paymentStatus}`}>
                     {detailJob.paymentStatus === 'paid' ? 'Paid' : 'Unpaid'}
@@ -1344,14 +1490,33 @@ export function WeekPicker({ weeks, week, onChange }) {
 // Faraz taps a driver. Top: the driver's login strip — User ID and PIN,
 // ✎ Edit / Reset PIN, auto-saving on edit, typed by Faraz, never
 // auto-generated. Below: the schedule in three tabs — TODAY / WEEK /
-// MONTH. Each tab shows that period's jobs (pickup → drop-off, time),
-// how many jobs, how much money, and the Paid vs Still owed split;
-// every job row carries its Paid/Unpaid pill. All numbers from this
-// driver's real jobs in D1 (today = current day, week = current week
-// Mon–Sun, month = current calendar month).
-function DriverPanel({ driver, jobs, onSaveLogin, onEdit, onDelete, onClose }) {
+// MONTH. The Week tab groups the driver's jobs BY WEEK (Week One /
+// Week Two / … with date ranges, newest first, each group headed with
+// its label + range + count + total + Paid vs Still owed); every job
+// row carries its week label. Each tab shows that period's jobs
+// (pickup → drop-off, day + time, suburb, amount), how many jobs, how
+// much money, and the Paid vs Still owed split; every job row carries
+// its Paid/Unpaid and Fulfilled/JNF pills. A Day / Week / Month
+// invoice picker + Print button builds a print-friendly EK415 invoice
+// for just that period. All numbers from this driver's real jobs in
+// D1 (today = current day, week = current week Mon–Sun, month =
+// current calendar month). Week labels come from /api/weeks — the same
+// chronological "Week One" numbering the backend uses.
+function DriverPanel({ driver, jobs, weeks = [], onSaveLogin, onEdit, onDelete, onClose }) {
   const [period, setPeriod] = useState('today') // 'today' | 'week' | 'month'
+  const [invoicePeriod, setInvoicePeriod] = useState('today') // invoice: 'today' | 'week' | 'month'
+  const [invoice, setInvoice] = useState(null)
   const total = jobs ? jobs.reduce((s, j) => s + (Number(j.pay) || 0), 0) : 0
+
+  // Week labels, from the global weeks list (same numbering as the
+  // backend: Week One = earliest week with jobs). Falls back to a
+  // plain "Week of Mon 30 Nov" label when the list has not loaded.
+  const weekMap = useMemo(() => new Map((weeks || []).map((w) => [w.weekStart, w])), [weeks])
+  function weekInfo(weekStart) {
+    const w = weekMap.get(weekStart)
+    return w ? { label: w.label, weekEnd: w.weekEnd } : { label: `Week of ${fmtDay(weekStart)}`, weekEnd: weekEndOf(weekStart) }
+  }
+  const weekLabelFor = (j) => weekInfo(j.weekStart || mondayOf(j.date)).label
 
   // Current periods, from this driver's own jobs.
   const today = todayISO()
@@ -1362,9 +1527,63 @@ function DriverPanel({ driver, jobs, onSaveLogin, onEdit, onDelete, onClose }) {
   const weekJobs = (jobs || []).filter((j) => j.weekStart === weekStart)
   const monthJobs = (jobs || []).filter((j) => (j.date || '').slice(0, 7) === month)
 
+  // All weeks this driver has jobs in, newest first — the Week tab
+  // shows every week as its own headed section with its total.
+  const weekGroups = useMemo(() => {
+    const byWeek = new Map()
+    for (const j of jobs || []) {
+      const ws = j.weekStart || mondayOf(j.date)
+      if (!byWeek.has(ws)) byWeek.set(ws, [])
+      byWeek.get(ws).push(j)
+    }
+    return [...byWeek.entries()]
+      .sort((a, b) => (a[0] < b[0] ? 1 : -1))
+      .map(([ws, js]) => ({
+        weekStart: ws,
+        jobs: [...js].sort((a, b) => {
+          if (a.date !== b.date) return a.date < b.date ? 1 : -1
+          return (a.time || '').localeCompare(b.time || '')
+        }),
+        total: sumPay(js),
+      }))
+  }, [jobs])
+
+  function pickPeriod(p) {
+    setPeriod(p)
+    setInvoicePeriod(p) // the invoice defaults to the period on screen
+  }
+
+  // Print invoice for one period only: one day's jobs, one week's, or
+  // one month's — chosen by the Day / Week / Month picker next to Print.
+  function buildInvoice(kind) {
+    const list = kind === 'today' ? todayJobs : kind === 'week' ? weekJobs : monthJobs
+    const meta =
+      kind === 'today'
+        ? { label: 'One day', range: fmtDay(today) }
+        : kind === 'week'
+          ? { label: weekInfo(weekStart).label, range: fmtWeekRange(weekStart, weekInfo(weekStart).weekEnd) }
+          : { label: monthLabel, range: monthLabel }
+    const totalAmount = sumPay(list)
+    const paidTotal = sumPay(list.filter((j) => j.paymentStatus === 'paid'))
+    return {
+      driverName: driver.name,
+      userId: driver.username || '',
+      periodLabel: meta.label,
+      periodRange: meta.range,
+      jobs: [...list].sort((a, b) => {
+        if (a.date !== b.date) return a.date < b.date ? -1 : 1
+        return (a.time || '').localeCompare(b.time || '')
+      }),
+      totalJobs: list.length,
+      totalAmount,
+      paidTotal,
+      owedTotal: totalAmount - paidTotal,
+    }
+  }
+
   const periods = {
     today: { label: 'Today', sub: fmtDay(today), jobs: todayJobs, empty: 'today' },
-    week: { label: 'Week', sub: `Week of ${fmtDay(weekStart)}`, jobs: weekJobs, empty: 'this week' },
+    week: { label: 'Week', sub: `${weekInfo(weekStart).label} · ${fmtWeekRange(weekStart, weekInfo(weekStart).weekEnd)}`, jobs: weekJobs, empty: 'this week' },
     month: { label: 'Month', sub: monthLabel, jobs: monthJobs, empty: 'this month' },
   }
   const current = periods[period]
@@ -1409,7 +1628,7 @@ function DriverPanel({ driver, jobs, onSaveLogin, onEdit, onDelete, onClose }) {
                 role="tab"
                 aria-selected={period === p}
                 className={period === p ? 'active' : ''}
-                onClick={() => setPeriod(p)}
+                onClick={() => pickPeriod(p)}
               >
                 {periods[p].label}
               </button>
@@ -1427,14 +1646,73 @@ function DriverPanel({ driver, jobs, onSaveLogin, onEdit, onDelete, onClose }) {
               <span className="period-owed">Still owed {fmtMoney(periodOwed)}</span>
             </div>
           </div>
-          {periodJobs.length === 0 ? (
+          {period === 'week' ? (
+            <>
+              <div className="job-rows-head">
+                <span>Day · Job · Suburb</span>
+                <span>Amount</span>
+              </div>
+              {weekGroups.length === 0 ? (
+                <p className="muted">No jobs yet.</p>
+              ) : (
+                weekGroups.map((g) => {
+                  const info = weekInfo(g.weekStart)
+                  const isCurrent = g.weekStart === weekStart
+                  const gPaid = sumPay(g.jobs.filter((j) => j.paymentStatus === 'paid'))
+                  return (
+                    <div key={g.weekStart} className="week-group">
+                      <div className="week-group-head">
+                        <span>
+                          {info.label} · {fmtWeekRange(g.weekStart, info.weekEnd)}
+                        </span>
+                        <span className="week-group-total">
+                          {g.jobs.length} job{g.jobs.length !== 1 ? 's' : ''} · {fmtMoney(g.total)}
+                        </span>
+                        {isCurrent && (
+                          <span className="badge current">Current</span>
+                        )}
+                        <span className="week-group-split">
+                          Paid {fmtMoney(gPaid)} · Still owed {fmtMoney(g.total - gPaid)}
+                        </span>
+                      </div>
+                      <DriverJobRows jobs={g.jobs} weekLabelFor={weekLabelFor} />
+                    </div>
+                  )
+                })
+              )}
+            </>
+          ) : periodJobs.length === 0 ? (
             <p className="muted">No jobs {current.empty} yet.</p>
           ) : (
-            <DriverJobRows jobs={periodJobs} />
+            <>
+              <div className="job-rows-head">
+                <span>Day · Job · Suburb</span>
+                <span>Amount</span>
+              </div>
+              <DriverJobRows jobs={periodJobs} weekLabelFor={weekLabelFor} />
+            </>
           )}
         </>
       )}
       {driver.notes && <p className="muted small">Note: {driver.notes}</p>}
+      <div className="invoice-row">
+        <div className="jobs-view-switch" role="group" aria-label="Invoice period">
+          {['today', 'week', 'month'].map((p) => (
+            <button
+              key={p}
+              type="button"
+              aria-pressed={invoicePeriod === p}
+              className={invoicePeriod === p ? 'active' : ''}
+              onClick={() => setInvoicePeriod(p)}
+            >
+              {p === 'today' ? 'Day' : p === 'week' ? 'Week' : 'Month'}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="btn btn-gold btn-small" onClick={() => setInvoice(buildInvoice(invoicePeriod))}>
+          🖨 Print invoice
+        </button>
+      </div>
       <div className="row-actions">
         <button type="button" className="btn btn-outline btn-small" onClick={onEdit}>
           Edit
@@ -1446,28 +1724,38 @@ function DriverPanel({ driver, jobs, onSaveLogin, onEdit, onDelete, onClose }) {
           Close
         </button>
       </div>
+      <InvoicePrint invoice={invoice} onDone={() => setInvoice(null)} />
     </div>
   )
 }
 
-// One individual job row inside a Today / Week / Month tab: time, route,
-// pay, and the two states Faraz sets in Jobs.
-function DriverJobRows({ jobs }) {
+// One individual job row inside a Today / Week / Month tab. Every row
+// shows all four facts Faraz asked for (7 Dec 2026): (1) which job —
+// pickup → drop-off, (2) which day — date/day + time, (3) which suburb,
+// (4) how much amount — plus the week label and the two states Faraz
+// sets in Jobs (Fulfilled/JNF + Paid/Unpaid). No row shows only a
+// route or amount.
+function DriverJobRows({ jobs, weekLabelFor }) {
   return (
     <ul className="driver-job-rows">
       {jobs.map((j) => (
         <li key={j.id}>
-          <span className="driver-job-time">{j.time || '—'}</span>
+          <span className="driver-job-when">
+            {fmtDay(j.date)}
+            {j.time ? ` · ${fmtTime12(j.time)}` : ''}
+            {weekLabelFor ? ` · ${weekLabelFor(j)}` : ''}
+          </span>
+          <span className="money">{fmtMoney(j.pay)}</span>
           <span className="driver-job-route">
             {j.pickup ? `${j.pickup} → ` : ''}
             {j.dropoff || j.suburb}
           </span>
-          <span className="money">{fmtMoney(j.pay)}</span>
+          <span className="driver-job-suburb">Suburb: {j.suburb || '—'}</span>
           <span className="driver-job-badges">
             {j.fulfilled ? (
               <span className="badge fulfilled">Fulfilled</span>
             ) : (
-              <span className="badge not-fulfilled" title="Job not fulfilled">GNF</span>
+              <span className="badge not-fulfilled" title="Job not fulfilled">JNF</span>
             )}
             <span className={`badge ${j.paymentStatus}`}>{j.paymentStatus === 'paid' ? 'Paid' : 'Unpaid'}</span>
           </span>
@@ -1625,7 +1913,10 @@ function DriverForm({ initial, drivers = [], onSave, onCancel }) {
     e.preventDefault()
     if (!name.trim()) return
     setSaving(true)
-    await onSave({
+    // onSave returns false when the save failed (e.g. duplicate User ID
+    // or a network error) — in that case keep the form and what Faraz
+    // typed on screen so he can fix it; only reset after a real save.
+    const ok = await onSave({
       name: name.trim(),
       phone: phone.trim(),
       vehicle: vehicle.trim(),
@@ -1642,6 +1933,7 @@ function DriverForm({ initial, drivers = [], onSave, onCancel }) {
           }),
     })
     setSaving(false)
+    if (ok === false) return
     if (!initial) {
       setName('')
       setPhone('')
