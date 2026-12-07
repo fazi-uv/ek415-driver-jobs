@@ -96,7 +96,7 @@ type Week = { weekStart: string; weekEnd: string; label: string; jobCount: numbe
 | DELETE | `/api/jobs/:id` | PIN | `{ ok: true }` (UI asks "delete?" first) |
 | POST | `/api/jobs/:id/accept` | — | `{ driverId }` (required, must be an existing driver) → `posted` becomes `accepted` under that driver's name (sets `driver_id`, `acceptedAt`). `400` if `driverId` is missing/unknown, `409` if already accepted. → `{ job }` |
 | POST | `/api/jobs/:id/payment` | PIN | `{ paymentStatus: "owed" \| "paid" }` → `{ job }` |
-| POST | `/api/jobs/:id/fulfill` | PIN | `{ fulfilled: true \| false }` → `{ job }`. Marks an ACCEPTED job fulfilled / not fulfilled (admin only). `400` if the job is still `posted` (only accepted jobs can be marked). Fulfillment is a done/not-done marker only — it never changes pay, owed/paid, or estimate totals. The driver's My Jobs view shows a "Fulfilled" badge or a short "GNF" badge (GNF = Job not fulfilled) on every accepted job. |
+| POST | `/api/jobs/:id/fulfill` | PIN | `{ fulfilled: true \| false }` → `{ job }`. Marks an ACCEPTED job fulfilled / not fulfilled (admin only). `400` if the job is still `posted` (only accepted jobs can be marked). Fulfillment is a done/not-done marker only — it never changes pay, owed/paid, or estimate totals. The driver's My Jobs view shows a "Fulfilled" badge or a short "JNF" badge (JNF = Job not fulfilled) on every accepted job. |
 | POST | `/api/jobs/:id/fulfill-driver` | — | `{ driverId }` → `{ job }`. The driver taps "Mark as Done" in My Jobs after the drop — marks THEIR OWN accepted job fulfilled (one-way: only Faraz can un-mark it from Admin Jobs). `400` if the job is still `posted` or `driverId` is missing; `403` if the job belongs to another driver; `404` if the job does not exist. No admin PIN — the driver proves it is their job by sending their own driverId. |
 | POST | `/api/drivers/:id/settle` | PIN | Marks all that driver's `accepted` + `owed` jobs `paid` (sets `settledAt`). → `{ driverId, settledCount, settledTotal }` |
 | GET | `/api/weeks` | — | `{ weeks: Week[] }` chronological. Weeks come from jobs in the DB. |
@@ -110,6 +110,12 @@ type Week = { weekStart: string; weekEnd: string; label: string; jobCount: numbe
 | POST | `/api/push/subscribe` | driver: open, admin: PIN | Store a push subscription: `{ endpoint, keys: { p256dh, auth }, role: "driver" \| "admin", driverId? }` → `{ ok: true }`. Driver role needs an existing `driverId`; admin role needs the admin PIN. Upserts by endpoint (re-subscribing the same device updates it, never duplicates). |
 | DELETE | `/api/push/subscribe` | — | Remove a subscription: `{ endpoint }` → `{ ok: true }`. Open — the endpoint URL itself is the credential. |
 | GET | `/api/push/status` | PIN | `{ drivers, admins, total, vapidConfigured }` — how many devices are subscribed. |
+| POST | `/api/presence` | driver: open, admin: PIN | Heartbeat — the app is open: `{ role: "driver" \| "admin", driverId? }` → `{ ok: true }`. Driver role needs an existing `driverId`; admin role needs the admin PIN. Records `last_seen` (ms) in D1 (`presence`). |
+| GET | `/api/presence` | — | Who is online right now: `{ admin: bool, drivers: { [driverId]: true } }`. Online = heartbeat within the last 60s. Only booleans are returned, never timestamps. |
+
+## Presence — real Online / Offline (Dec 2026)
+- **Rule (Faraz):** only a person who is ACTUALLY connected may show "Online". The app heartbeats every 15s while open (piggybacked on the existing polls); the Worker records `last_seen` in D1 (`presence` table). Online = seen within 60s; anyone else is Offline (grey dot + "Offline"). Presence is never faked — a driver who closed the app flips to Offline within a minute.
+- **Where it shows:** chat headers (admin sees each driver's real status; the driver sees Faraz's real status), the Admin Messages list, the Drivers list, and the driver detail panel. Admin heartbeats need the PIN; driver heartbeats need their driver id.
 
 ## Push notifications (Dec 2026)
 - **What the driver/admin gets:** a real phone notification (service worker + Web Push, VAPID, AES-128-GCM encrypted) when a job is posted ("New job posted: `<suburb>` — `$<pay>`", all drivers) or a chat message arrives (driver → Faraz's admin devices; Faraz → that driver's devices), even with the portal closed or the phone locked. A dead endpoint (404/410 from the push service) is deleted automatically.
@@ -163,11 +169,11 @@ type Week = { weekStart: string; weekEnd: string; label: string; jobCount: numbe
    never double-post.
 7. Fulfillment: every ACCEPTED job has a fulfillment status, default "Not
    fulfilled". In the Admin Jobs tab each accepted job shows two options
-   next to the driver who accepted it — "GNF" (short for "Job not fulfilled",
+   next to the driver who accepted it — "JNF" (short for "Job not fulfilled",
    the full wording would overflow the cell on a phone) and "Job fulfilled"
    — and the admin taps one to set it (the current one is highlighted; the
-   screen's legend spells out "GNF = Job not fulfilled"). The driver sees
-   it too: in My Jobs every accepted job carries a "GNF" badge until the
+   screen's legend spells out "JNF = Job not fulfilled"). The driver sees
+   it too: in My Jobs every accepted job carries a "JNF" badge until the
    admin marks it, then it switches to "Fulfilled" — the silent refresh
    carries the change to the driver's screen without reloading. Fulfillment
    never changes pay, owed/paid, or estimate totals. The same Jobs tab has

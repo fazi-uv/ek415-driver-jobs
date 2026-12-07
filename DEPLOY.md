@@ -224,6 +224,7 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
   quick-pick chips; NULL = not set yet). In `backend/schema.sql`; applied
   to live D1 via the D1 query API the same day (verified: still 16
   drivers, 46 jobs after the step). Do NOT re-run it after it is applied.
+- `presence` added 7 Dec 2026 (real Online / Offline: one row per connected session — key 'admin' or a driver id, `last_seen` ms; Online = seen within 60s). In `backend/schema.sql`; applied to live D1 via the D1 query API the same day. Do NOT re-run it after it is applied.
 - `push_subscriptions` added 7 Dec 2026 (Web Push: one row per device that
   allowed notifications — endpoint, p256dh, auth, role 'driver'|'admin',
   driver_id). In `backend/schema.sql`; applied to live D1 via the D1

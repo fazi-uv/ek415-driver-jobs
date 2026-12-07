@@ -108,3 +108,14 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_push_role ON push_subscriptions (role, driver_id);
+
+-- Presence (Dec 2026): real Online / Offline. One row per connected
+-- session: key 'admin' = Faraz's admin panel, otherwise a driver id.
+-- last_seen is ms since epoch, refreshed by the app's 15s heartbeat;
+-- Online = seen within 60s. The Worker prunes rows long dead on read.
+-- A person with no fresh heartbeat is Offline — presence is never faked.
+CREATE TABLE IF NOT EXISTS presence (
+  key TEXT PRIMARY KEY,
+  role TEXT NOT NULL,               -- 'admin' | 'driver'
+  last_seen INTEGER NOT NULL        -- ms since epoch
+);

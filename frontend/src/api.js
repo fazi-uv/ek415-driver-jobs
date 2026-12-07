@@ -163,6 +163,14 @@ export const api = {
   loginDriver: (username, pin) =>
     request('/api/drivers/login', { method: 'POST', body: { username, pin } }).then((d) => d.driver),
 
+  // --- Real presence (Online / Offline) ---
+  // Heartbeat while the panel is open (every 15s poll); the Worker counts
+  // a session Online only while its last_seen is fresh (<60s). Admin
+  // heartbeats carry the PIN; a driver heartbeat carries their driver id.
+  heartbeat: (role, driverId) =>
+    request('/api/presence', { method: 'POST', body: { role, driverId }, ...(role === 'admin' ? { pin: true } : {}) }),
+  getPresence: () => request('/api/presence', { retry: true }),
+
   // --- Web Push notifications (phone alerts for new jobs / messages) ---
   // The browser subscribes this device; the Worker stores the
   // subscription in D1 and sends the encrypted push when a job is posted

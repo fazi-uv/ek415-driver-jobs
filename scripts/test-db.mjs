@@ -61,6 +61,7 @@ check('per-driver totals', perDriverMap, {
 // Driver User ID (username) — allotted by Faraz, never auto-generated.
 const cols = db.prepare('PRAGMA table_info(drivers)').all().map((c) => c.name);
 check('drivers has username column', cols.includes('username'), true);
+check('presence table exists', !!db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'presence'").get(), true);
 const idxs = db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'drivers'").all().map((r) => r.name);
 check('username unique index exists', idxs.includes('idx_drivers_username'), true);
 const seedUsernames = db.prepare('SELECT COUNT(*) AS n FROM drivers WHERE username IS NOT NULL').get();

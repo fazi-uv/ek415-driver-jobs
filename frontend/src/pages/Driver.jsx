@@ -63,6 +63,10 @@ export default function DriverPage() {
   const [sendingContact, setSendingContact] = useState(false)
   const [thread, setThread] = useState([])
   const [threadLoading, setThreadLoading] = useState(false)
+  // Real presence (Dec 2026): { admin: bool, drivers: {...} }. Faraz is
+  // Online ONLY while his admin panel is open and heartbeating — never
+  // faked. This driver's own heartbeat keeps them Online for Faraz.
+  const [presence, setPresence] = useState({ admin: false, drivers: {} })
 
   const VIEWS = [
     { id: 'mine', label: 'My Jobs', icon: 'grid' },
@@ -247,6 +251,30 @@ export default function DriverPage() {
       clearInterval(timer)
     }
   }, [driverId, week])
+
+  // Real presence: heartbeat as this driver + refresh Faraz's status,
+  // every 15s while logged in (same cadence as the board poll). While
+  // this app is open the driver shows Online in Faraz's panel; when it
+  // closes, the heartbeat stops and they flip to Offline within a minute.
+  useEffect(() => {
+    if (!driverId) return undefined
+    let cancelled = false
+    async function beat() {
+      try {
+        await api.heartbeat('driver', driverId)
+        const p = await api.getPresence()
+        if (!cancelled) setPresence((prev) => (sameJSON(prev, p) ? prev : p))
+      } catch {
+        // Silent: a failed background poll just tries again next cycle.
+      }
+    }
+    beat()
+    const timer = setInterval(beat, 15000)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
+  }, [driverId])
 
   // Driver sign-in (User ID + PIN) via the shared login panel. On success
   // the driver is remembered (localStorage when Remember me is on,
@@ -689,8 +717,8 @@ export default function DriverPage() {
             <span className="chat-head-info">
               <strong>Faraz</strong>
               <span className="chat-head-online">
-                <span className="online-dot" aria-hidden="true" />
-                Online · EK415
+                <span className={presence.admin ? 'online-dot' : 'offline-dot'} aria-hidden="true" />
+                {presence.admin ? 'Online' : 'Offline'} · EK415
               </span>
             </span>
           </div>

@@ -438,6 +438,37 @@ await call('DELETE', '/api/push/subscribe', { endpoint: 'https://push.example.co
 r = await call('GET', '/api/push/status', undefined, { 'X-Admin-PIN': 'test-pin-123' });
 check('push subscriptions clean after delete', r.data.total, 0);
 
+// ---- Real presence (Online / Offline) ----
+// A heartbeat makes the session Online; nobody is Online by default;
+// a stale last_seen (older than the 60s window) is Offline; admin
+// heartbeats need the PIN. Presence is never faked.
+r = await call('GET', '/api/presence');
+check('presence empty at start', [r.data.admin, Object.keys(r.data.drivers).length], [false, 0]);
+r = await call('POST', '/api/presence', { role: 'driver', driverId: ghuman.id });
+check('driver heartbeat -> 200', r.status, 200);
+r = await call('GET', '/api/presence');
+check('driver online after heartbeat', [r.data.admin, r.data.drivers[ghuman.id]], [false, true]);
+r = await call('POST', '/api/presence', { role: 'admin' });
+check('admin heartbeat without PIN -> 401', r.status, 401);
+r = await call('POST', '/api/presence', { role: 'admin' }, { 'X-Admin-PIN': 'test-pin-123' });
+check('admin heartbeat with PIN -> 200', r.status, 200);
+r = await call('GET', '/api/presence');
+check('admin online after heartbeat', r.data.admin, true);
+r = await call('POST', '/api/presence', { role: 'driver', driverId: 'no-such-driver' });
+check('heartbeat unknown driver -> 404', r.status, 404);
+r = await call('POST', '/api/presence', { role: 'driver' });
+check('heartbeat missing driverId -> 400', r.status, 400);
+r = await call('POST', '/api/presence', { role: 'nobody' });
+check('heartbeat bad role -> 400', r.status, 400);
+// Stale heartbeat (older than the 60s window) is Offline, and rows long
+// dead (older than 10 min) are pruned on read.
+sqlite.prepare("INSERT INTO presence (key, role, last_seen) VALUES ('stale-driver', 'driver', ?)").run(Date.now() - 120000);
+sqlite.prepare("INSERT INTO presence (key, role, last_seen) VALUES ('dead-driver', 'driver', ?)").run(Date.now() - 11 * 60 * 1000);
+r = await call('GET', '/api/presence');
+check('stale heartbeat is Offline', 'stale-driver' in r.data.drivers, false);
+check('driver still online alongside stale rows', r.data.drivers[ghuman.id], true);
+check('long-dead presence row pruned', sqlite.prepare("SELECT COUNT(*) AS n FROM presence WHERE key = 'dead-driver'").get().n, 0);
+
 // Suburb suggestions (shape only — live Nominatim may be unreachable in test)
 r = await call('GET', '/api/suburbs?q=Parramatta');
 check('suburbs returns array', Array.isArray(r.data.suggestions), true);

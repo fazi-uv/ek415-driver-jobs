@@ -524,6 +524,58 @@ async function route(request, env, url, ctx) {
     }
   }
 
+  // ---- Presence (real Online / Offline) -------------------------------------
+  // Faraz's rule: only a person who is ACTUALLY connected (app open and
+  // polling) may show "Online"; everyone else shows "Offline". The app
+  // heartbeats every 15s while open (piggybacked on the existing polls);
+  // the Worker records last_seen in D1. Online = last_seen within 60s.
+  // No presence row is ever faked: a person with no fresh heartbeat is
+  // Offline, full stop. Rows long dead are pruned on read so the table
+  // stays tiny.
+  const PRESENCE_WINDOW_MS = 60000
+  if (seg[1] === 'presence') {
+    // POST /api/presence — heartbeat. { role: 'driver'|'admin', driverId? }
+    // Admin heartbeats need the PIN (only Faraz's panel may claim admin is
+    // online); a driver heartbeat needs a real driver id.
+    if (method === 'POST') {
+      const body = await readBody(request)
+      if (!body) return err('Invalid JSON body')
+      const role = body.role
+      if (role !== 'driver' && role !== 'admin') return err('role must be "driver" or "admin"')
+      let key = null
+      if (role === 'admin') {
+        const authz = requireAdmin(request, env)
+        if (authz) return authz
+        key = 'admin'
+      } else {
+        const driverId = typeof body.driverId === 'string' ? body.driverId : ''
+        if (!driverId) return err('driverId is required for a driver heartbeat')
+        const driver = await db.prepare('SELECT id FROM drivers WHERE id = ?').bind(driverId).first()
+        if (!driver) return err('Driver not found', 404)
+        key = driverId
+      }
+      await db.prepare(
+        `INSERT INTO presence (key, role, last_seen) VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET last_seen = excluded.last_seen, role = excluded.role`
+      ).bind(key, role, Date.now()).run()
+      return json({ ok: true })
+    }
+    // GET /api/presence — who is online right now. Open read (only
+    // booleans are returned, never timestamps or session details).
+    if (method === 'GET') {
+      const cutoff = Date.now() - PRESENCE_WINDOW_MS
+      await db.prepare('DELETE FROM presence WHERE last_seen < ?').bind(Date.now() - 10 * 60 * 1000).run()
+      const { results } = await db.prepare('SELECT key, role FROM presence WHERE last_seen >= ?').bind(cutoff).all()
+      const drivers = {}
+      let admin = false
+      for (const r of results) {
+        if (r.role === 'admin') admin = true
+        else drivers[r.key] = true
+      }
+      return json({ admin, drivers })
+    }
+  }
+
   // ---- Driver ↔ admin chat (Contact Us) -----------------------------------
   // One thread per driver. The driver sends from the Drivers tab (Contact
   // Us); Faraz replies from the Admin panel's Inbox tab. Both sides see the

@@ -129,6 +129,11 @@ export default function AdminPage() {
   const [detailJob, setDetailJob] = useState(null) // Recent job tapped → full job detail
   const [editingDriver, setEditingDriver] = useState(null) // driver being edited
   const [threads, setThreads] = useState([]) // driver chat threads (admin Messages section)
+  // Real presence (Dec 2026): { admin: bool, drivers: { [driverId]: true } }.
+  // A driver is Online ONLY while their app is open and heartbeating
+  // (last_seen <60s) — never faked. The admin's own presence is true
+  // while this panel is open; drivers see it in their Contact Us chat.
+  const [presence, setPresence] = useState({ admin: true, drivers: {} })
   const [unreadCount, setUnreadCount] = useState(0)
   const [selectedThread, setSelectedThread] = useState(null) // driverId of the open chat
   const [threadMessages, setThreadMessages] = useState([])
@@ -326,6 +331,29 @@ export default function AdminPage() {
     const timer = setInterval(() => loadThreads(true), 15000)
     return () => clearInterval(timer)
   }, [unlocked, loadThreads])
+
+  // Real presence: heartbeat as admin + refresh who is online, every 15s
+  // while the panel is open (same cadence as the threads poll). A driver
+  // counts as Online only while their app is open and heartbeating.
+  useEffect(() => {
+    if (!unlocked) return undefined
+    let cancelled = false
+    async function beat() {
+      try {
+        await api.heartbeat('admin')
+        const p = await api.getPresence()
+        if (!cancelled) setPresence((prev) => (sameJSON(prev, p) ? prev : p))
+      } catch {
+        // Silent: a failed background poll just tries again next cycle.
+      }
+    }
+    beat()
+    const timer = setInterval(beat, 15000)
+    return () => {
+      cancelled = true
+      clearInterval(timer)
+    }
+  }, [unlocked])
 
   // Open one driver's thread: load it, mark their messages read, and
   // refresh the threads list so the unread badge clears.
@@ -866,6 +894,10 @@ export default function AdminPage() {
                         <span className="driver-ava" aria-hidden="true">{initials(d.name)}</span>
                         <span className="driver-head-main">
                           <strong>{d.name}</strong>
+                          <span className={`presence-pill ${presence.drivers[d.id] ? 'on' : 'off'}`}>
+                            <span className={presence.drivers[d.id] ? 'online-dot' : 'offline-dot'} aria-hidden="true" />
+                            {presence.drivers[d.id] ? 'Online' : 'Offline'}
+                          </span>
                           <span className="muted small">
                             {d.username ? `@${d.username}` : 'No User ID yet'}
                             {d.homeSuburb ? ` · ${d.homeSuburb}` : ''}
@@ -886,6 +918,7 @@ export default function AdminPage() {
                           onEdit={() => setEditingDriver(d)}
                           onDelete={() => deleteDriver(d)}
                           onClose={() => toggleDriverPanel(d)}
+                          online={!!presence.drivers[d.id]}
                         />
                       )}
                     </li>
@@ -1106,6 +1139,10 @@ export default function AdminPage() {
                           <span className="driver-ava" aria-hidden="true">{initials(d.name)}</span>
                           <span className="driver-head-main">
                             <strong>{d.name}</strong>
+                            <span className={`presence-pill ${presence.drivers[d.id] ? 'on' : 'off'}`}>
+                              <span className={presence.drivers[d.id] ? 'online-dot' : 'offline-dot'} aria-hidden="true" />
+                              {presence.drivers[d.id] ? 'Online' : 'Offline'}
+                            </span>
                             <span className="muted small">
                               {d.username ? `@${d.username}` : 'No User ID yet'}
                               {d.homeSuburb ? ` · ${d.homeSuburb}` : ''}
@@ -1126,6 +1163,7 @@ export default function AdminPage() {
                             onEdit={() => setEditingDriver(d)}
                             onDelete={() => deleteDriver(d)}
                             onClose={() => toggleDriverPanel(d)}
+                            online={!!presence.drivers[d.id]}
                           />
                         )}
                       </li>
@@ -1237,6 +1275,9 @@ export default function AdminPage() {
                 const d = drivers.find((x) => x.id === selectedThread)
                 const name = t?.driverName || d?.name || 'Driver'
                 const suburb = d?.homeSuburb || null
+                // Real presence: Online ONLY while this driver's app is
+                // open and heartbeating — otherwise Offline, never faked.
+                const online = !!presence.drivers[selectedThread]
                 return (
                   <div className="chat-view-head">
                     <button type="button" className="back-btn" onClick={() => setSelectedThread(null)} aria-label="All conversations">
@@ -1246,8 +1287,8 @@ export default function AdminPage() {
                     <span className="chat-head-info">
                       <strong>{name}</strong>
                       <span className="chat-head-online">
-                        <span className="online-dot" aria-hidden="true" />
-                        Online{suburb ? ` · ${suburb}` : ''}
+                        <span className={online ? 'online-dot' : 'offline-dot'} aria-hidden="true" />
+                        {online ? 'Online' : 'Offline'}{suburb ? ` · ${suburb}` : ''}
                       </span>
                     </span>
                     {d?.phone && (
@@ -1309,6 +1350,10 @@ export default function AdminPage() {
                         <span className="thread-item-main">
                           <span className="thread-name">
                             <strong>{t.driverName}</strong>
+                            <span className={`presence-pill ${presence.drivers[t.driverId] ? 'on' : 'off'}`}>
+                              <span className={presence.drivers[t.driverId] ? 'online-dot' : 'offline-dot'} aria-hidden="true" />
+                              {presence.drivers[t.driverId] ? 'Online' : 'Offline'}
+                            </span>
                             {t.unreadCount > 0 && <span className="tab-badge">{t.unreadCount}</span>}
                           </span>
                           <span className="thread-last">{t.lastBody || 'No messages yet'}</span>
@@ -1502,7 +1547,7 @@ export function WeekPicker({ weeks, week, onChange }) {
 // D1 (today = current day, week = current week Mon–Sun, month =
 // current calendar month). Week labels come from /api/weeks — the same
 // chronological "Week One" numbering the backend uses.
-function DriverPanel({ driver, jobs, weeks = [], onSaveLogin, onEdit, onDelete, onClose }) {
+function DriverPanel({ driver, jobs, weeks = [], onSaveLogin, onEdit, onDelete, onClose, online = false }) {
   const [period, setPeriod] = useState('today') // 'today' | 'week' | 'month'
   const [invoicePeriod, setInvoicePeriod] = useState('today') // invoice: 'today' | 'week' | 'month'
   const [invoice, setInvoice] = useState(null)
@@ -1609,6 +1654,10 @@ function DriverPanel({ driver, jobs, weeks = [], onSaveLogin, onEdit, onDelete, 
             {driver.homeSuburb ? ` · ${driver.homeSuburb}` : ''}
             {driver.phone ? ` · ${driver.phone}` : ''}
             {driver.vehicle ? ` · ${driver.vehicle}` : ''}
+          </span>
+          <span className={`presence-pill ${online ? 'on' : 'off'}`}>
+            <span className={online ? 'online-dot' : 'offline-dot'} aria-hidden="true" />
+            {online ? 'Online now' : 'Offline'}
           </span>
         </div>
       </div>

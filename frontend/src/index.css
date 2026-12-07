@@ -915,6 +915,20 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
 .chat-head-info strong { font-size: 1.1rem; }
 .chat-head-online { color: var(--ok); font-size: 0.9rem; display: flex; align-items: center; gap: 0.35rem; }
 .chat-head-online .online-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); display: inline-block; }
+/* Real presence (Dec 2026): grey dot + muted text when the person is NOT
+   actually connected. The chat-head line stays green only while Online;
+   Offline shows in the muted colour so it can never be mistaken. */
+.chat-head-online .offline-dot { width: 8px; height: 8px; border-radius: 50%; background: #777; display: inline-block; }
+.chat-head-online:has(.offline-dot) { color: var(--muted); }
+.presence-pill {
+  display: inline-flex; align-items: center; gap: 0.3rem;
+  font-size: 0.75rem; font-weight: 600; line-height: 1;
+  padding: 0.25rem 0.45rem; border-radius: 999px;
+  border: 1px solid var(--border); color: var(--muted); white-space: nowrap;
+}
+.presence-pill .online-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); display: inline-block; }
+.presence-pill .offline-dot { width: 7px; height: 7px; border-radius: 50%; background: #777; display: inline-block; }
+.presence-pill.on { color: var(--ok); border-color: rgba(74, 222, 128, 0.4); }
 .chat-head-call { background: none; border: none; color: var(--gold-bright); font-size: 1.15rem; cursor: pointer; padding: 0.4rem; }
 
 /* --- Messages driver list --- */
