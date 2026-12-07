@@ -582,6 +582,29 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
     deployment built branch HEAD 3cda38c2, a docs-only commit on top
     of f3ef130b, so the live bundle includes this change — verified
     by the icon-picker markers in the served JS/CSS).
+10aa. In-chat Call button phone icon — gold, not red (7 Dec 2026,
+    evening — Faraz: "usmein na yellow color ka phone icon hai...
+    ye to tumne red icon laga diya"). Root cause: both in-chat Call
+    buttons rendered a text-glyph phone (U+260E), which iOS renders
+    as a RED emoji handset, ignoring the gold CSS color on
+    .chat-head-call. Fix: new `phone` case in BarIcon (Admin.jsx) —
+    an inline SVG handset stroking in currentColor, so it takes the
+    gold (#f0c040, --gold-bright) from .chat-head-call; both Call
+    buttons now render <BarIcon name="phone" /> instead of the glyph,
+    plus a `.chat-head-call svg` sizing rule in index.css. Call
+    behaviour unchanged: Admin still dials the driver's saved number,
+    driver still dials the admin number. Verified in the new live
+    bundle (JS index-BoEza4T3.js, CSS index-9iwTwLfM.css): phone SVG
+    path "M22 16.92" present, "Call Faraz" present, tel: x3, zero
+    phone glyph, zero "GNF", "+ Add a Job", "Pick a driver" and
+    `post-round-btn` present, CSS has `.chat-head-call svg`, the
+    WebKit date-and-time-value rules and `print-alljobs` intact
+    (Date/Time 10r/10y, Print 10v, delete sync 10t, Call buttons 10u,
+    header 10x untouched). Worker health ok; Week One still 46 jobs
+    / $3,305 via the live API. Faraz to check the icon colour on his
+    phone.
+    Commit 4fbafb7ac07ea6bc00e2aa1dd9737b841cedb9f7, deployment
+    e52f336a-d6a0-44e7-a128-63cd2f2e254e
 11. `/estimate` redirects to `/admin` — there is no standalone Estimate
     portal (two portals only: Admin + Driver).
 
