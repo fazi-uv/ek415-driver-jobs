@@ -516,6 +516,26 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
     phone: send a chat message and confirm NO "New job posted"
     banner appears; post a real job and confirm exactly one appears.
     Commit <pending>, deployment <pending>.
+10x. Admin header branding — EK415 instead of "Driver Jobs" (7 Dec
+    2026, evening — Faraz, confirmed twice: "Admin Panel mein jahan
+    Drivers Jobs likha hai, wahan EK415 aana chahiye"). The mobile
+    Admin header now shows the gold EK monogram + "EK415" in the
+    ORIGINAL login-hero style (gold EK circle, same as the login
+    screen) — no new logo variant, no glow, header stays stuck and
+    the same height/layout, F avatar untouched. The driver header
+    keeps the original "Driver Jobs" title (Admin only). Verified in
+    the new live bundle (JS index-B1IiE5tG.js, CSS
+    index-DlvoNyS4.css — the CSS hash matches the local build
+    exactly): `head-monogram` and `head-brand-text` present in the
+    live JS and CSS, "Driver Jobs" still present for the driver
+    header/login tagline, "+ Add a Job", "Pick a driver" and
+    `post-round-btn` present, zero "GNF", CSS still has
+    `print-alljobs` and the WebKit date-and-time-value rules (Print
+    10v, Date/Time 10r untouched). Week One still 46 jobs / $3,305
+    via the API after deploy; Worker health ok. Faraz to check on
+    his phone.
+    Commit 48eb39f, deployment 58f65249-a85f-4b6d-a68f-410fe28361aa
+    (all stages success).
 11. `/estimate` redirects to `/admin` — there is no standalone Estimate
     portal (two portals only: Admin + Driver).
 
