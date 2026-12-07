@@ -262,6 +262,25 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
     Driver form, as before update #6) — no "Add Job" button in the
     Drivers section, no "Add Admin" button anywhere. Post a Job itself
     was not changed.
+10n. Live homepage fix (7 Dec 2026, evening — commit `6de8472`,
+    deployment `b4418c72-79ad-4377-b0e8-ee9edd4f9a2d`): (a) Admin
+    homepage now has "+ Add a Job" beside "+ Post a Job" (same outline
+    button style, same position) — it opens the separate manual Add Job
+    form; "+ Add Driver" is no longer on the homepage, it stays in the
+    Drivers section only. (b) Add Job driver picker is a DROPDOWN menu
+    inside the field ("— Pick a driver —", name + home suburb) — no
+    button shapes / chips anywhere in Add Job. (c) Date and Time are on
+    SEPARATE full-width rows in Post a Job and Add Job — Date on its own
+    row above, Time on its own row below, each aligned with Pickup /
+    Drop-off / Suburb (Faraz, iPhone 12 Pro Max, 7 Dec 2026 — he said
+    icons-only OR separate rows; separate rows was chosen so the
+    date/time inputs still work — icons-only would have removed the
+    fields). The Edit Job form stacks the same way via CSS
+    (`.datetime-row { flex-direction: column }`). No glow. Verified
+    live: new bundle `index-B0MnSalW.js` (old `index-Dce9PDHR.js`)
+    contains "+ Add a Job" and "Pick a driver", zero
+    `driver-pick-chip`; live CSS has `.datetime-row` column; Week One
+    still 46 jobs / $3,305 via the API after deploy.
 11. `/estimate` redirects to `/admin` — there is no standalone Estimate
     portal (two portals only: Admin + Driver).
 
