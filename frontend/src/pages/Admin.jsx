@@ -7,6 +7,7 @@ import LoginPanel from '../components/LoginPanel.jsx'
 import BottomBar from '../components/BottomBar.jsx'
 import SuburbInput from '../components/SuburbInput.jsx'
 import InvoicePrint from '../components/Invoice.jsx'
+import AllJobsPrint from '../components/AllJobsPrint.jsx'
 import { pushLayer, closeLayer, goBackOne } from '../history.js'
 import { EstimateView } from './Estimate.jsx'
 
@@ -132,6 +133,7 @@ export default function AdminPage() {
   const [addJobOpen, setAddJobOpen] = useState(false) // full-screen Add Job form open (separate from Post a Job)
   const [editingJob, setEditingJob] = useState(null) // job being edited
   const [detailJob, setDetailJob] = useState(null) // Recent job tapped → full job detail
+  const [allJobsPrint, setAllJobsPrint] = useState(null) // All Jobs weekly print report (Faraz, 7 Dec 2026)
   const [editingDriver, setEditingDriver] = useState(null) // driver being edited
   const [threads, setThreads] = useState([]) // driver chat threads (admin Messages section)
   // Real presence (Dec 2026): { admin: bool, drivers: { [driverId]: true } }.
@@ -644,6 +646,55 @@ export default function AdminPage() {
   const dayGroups = groupByDay(jobs)
   const weekTotal = sumPay(jobs)
 
+  // Print — All Jobs weekly report (Faraz, 7 Dec 2026): daily totals,
+  // the per-week total and each driver's total, each driver in their
+  // own separate section. Everything comes from the jobs already loaded
+  // for the selected week — nothing hardcoded, nothing sampled — so the
+  // day totals add up to the week total, and the driver sections (+ any
+  // jobs not accepted yet) add up to the same week total. Sections are
+  // grouped by the job's own driverId, so a job can never fall out of
+  // the report even if its driver was later removed.
+  function buildAllJobsPrint() {
+    const sortJobs = (a, b) => {
+      if (a.date !== b.date) return a.date < b.date ? -1 : 1
+      return (a.time || '').localeCompare(b.time || '')
+    }
+    const byDriver = new Map()
+    for (const j of jobs) {
+      if (!j.driverId) continue
+      if (!byDriver.has(j.driverId)) byDriver.set(j.driverId, [])
+      byDriver.get(j.driverId).push(j)
+    }
+    const driverSections = [...byDriver.entries()]
+      .map(([driverId, dj]) => {
+        const d = drivers.find((x) => x.id === driverId)
+        const list = [...dj].sort(sortJobs)
+        const total = sumPay(list)
+        return {
+          name: d ? d.name : dj[0].driverName || 'Driver',
+          suburb: d && d.homeSuburb ? d.homeSuburb : '',
+          jobs: list,
+          total,
+          paidTotal: sumPay(list.filter((j) => j.paymentStatus === 'paid')),
+          owedTotal: sumPay(list.filter((j) => j.paymentStatus !== 'paid')),
+        }
+      })
+      .sort((a, b) => b.total - a.total)
+    const unacceptedJobs = jobs.filter((j) => !j.driverId)
+    return {
+      weekLabel: selectedWeek ? selectedWeek.label : 'All Jobs',
+      weekRange: selectedWeek ? fmtWeekRange(selectedWeek.weekStart, selectedWeek.weekEnd) : '',
+      jobCount: jobs.length,
+      weekTotal,
+      dayGroups: dayGroups.map((g) => ({ date: g.date, jobs: g.jobs.length, total: g.total })),
+      driverSections,
+      unaccepted: unacceptedJobs.length
+        ? { jobs: [...unacceptedJobs].sort(sortJobs), total: sumPay(unacceptedJobs) }
+        : null,
+      issued: fmtDate(todayISO()),
+    }
+  }
+
   // Dashboard totals, from all accepted jobs (any week).
   const today = todayISO()
   const thisMonday = mondayOf(today)
@@ -1101,6 +1152,20 @@ export default function AdminPage() {
                   <strong className="gold">{fmtMoney(weekTotal)}</strong>
                 </p>
               )}
+              {/* Print all jobs (Faraz, 7 Dec 2026): prints this week's
+                  jobs — daily totals, the week total and each driver's
+                  total, each driver in their own section. */}
+              <div className="jobs-print-row">
+                <button
+                  type="button"
+                  className="btn btn-gold btn-small"
+                  disabled={jobs.length === 0}
+                  title="Print this week's jobs — daily totals, week total and each driver's total"
+                  onClick={() => setAllJobsPrint(buildAllJobsPrint())}
+                >
+                  🖨 Print all jobs
+                </button>
+              </div>
               <p className="muted small">
                 JNF = Job not fulfilled. Tap a FULFIL or PAY switch — it saves automatically, and the driver sees the
                 same state in Find Jobs.
@@ -1642,6 +1707,10 @@ export default function AdminPage() {
           </div>
         </div>
       )}
+
+      {/* All Jobs print report — rendered at the page root (portal into
+          document.body); the print stylesheet shows only the report. */}
+      <AllJobsPrint report={allJobsPrint} onDone={() => setAllJobsPrint(null)} />
     </section>
   )
 }

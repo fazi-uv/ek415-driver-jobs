@@ -324,6 +324,31 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
     full-width, right edge inside the screen). Final check still
     needs Faraz's iPhone (WebKit renders the native pickers; the
     headless check is Blink).
+10q. Print option in All Jobs (7 Dec 2026, evening — Faraz: "when I
+    open All Jobs there should be a Print option" with daily totals,
+    per-week total and each driver's total, each driver in a separate
+    column/section, printable). A gold "🖨 Print all jobs" button now
+    sits under the week summary in the All Jobs view (disabled when
+    the week has no jobs). Tapping it opens a print-only weekly
+    report (new `frontend/src/components/AllJobsPrint.jsx`, same
+    portal + window.print() pattern as the driver invoice, so the app
+    chrome is hidden on paper): EK415 gold monogram + "EK415 Driver
+    Jobs" on top, week label + range + job count + week total, then
+    (1) a Daily totals table (Day | Jobs | Total, footer = week
+    total), (2) a Driver totals table (Driver | Jobs | Total | Paid |
+    Still owed), (3) one separate section per driver with that
+    driver's own jobs table (Day, Job, Suburb, Amount, Paid,
+    Fulfilled/JNF) and section total, plus a "Not accepted yet"
+    section only when the week has open jobs. All numbers come from
+    the jobs already loaded for the selected week — nothing
+    hardcoded: verified against the live API for Week One (46 jobs /
+    $3,305, 16 drivers) that the day totals add to $3,305 and the
+    driver sections (+ unaccepted, 0 that week) add to the same
+    $3,305; top drivers Ghuman 7 jobs / $485, Shahzaib 7 / $475,
+    Tahir 5 / $400. Print CSS in `index.css` (`print-alljobs`,
+    compact tables, gold header rule, page-break-safe rows). The
+    Date/Time fix (10p), homepage "+ Add a Job" and the round +
+    Post wiring are untouched — verified in the new bundle.
 11. `/estimate` redirects to `/admin` — there is no standalone Estimate
     portal (two portals only: Admin + Driver).
 
