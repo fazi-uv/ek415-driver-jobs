@@ -659,6 +659,55 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
     on his phone.
     Commit fb09510604d095dbdbab95166989d9f665903ca5, deployment
     56ce27ce-81f5-40a0-97fd-ed77bcfbf9f8
+10ac. Mobile push notifications — iPhone actually receiving them (7 Dec
+    2026, evening — Faraz: "jo maine mobile pe on kiya hua hai, uspe
+    bhi mujhe notification aayenge?"). What was already live and working:
+    full Web Push (service worker /sw.js, manifest, VAPID keys as Worker
+    secrets, push_subscriptions in D1, Worker sends encrypted push on job
+    post and on chat messages, one-time Allow prompt + on/off toggle in
+    the profile menu). What was actually wrong, found by checking live
+    D1: exactly ONE subscription exists — role admin, created 7 Dec
+    14:52 PKT, endpoint fcm.googleapis.com (a Chrome/Android device, NOT
+    an iPhone: iPhone push endpoints are web.push.apple.com). So the
+    pipeline worked, but Faraz's iPhone was never subscribed. Root cause
+    on iPhone: in a Safari tab PushManager does not exist, so the Allow
+    prompt never appeared at all and Settings just said "unsupported"
+    with no way forward — iOS only delivers web push to a PWA installed
+    via Add to Home Screen (iOS 16.4+). Fixes: (1) NotificationPrompt now
+    shows an iPhone install card when on iOS and not installed — "Get
+    notifications on your iPhone?" with the 3 steps (Share → Add to Home
+    Screen, open from the Home Screen icon, tap Allow) — instead of
+    showing nothing; (2) NotificationSettings now shows the same iPhone
+    hint when state is "unsupported" on iOS, instead of the dead end;
+    (3) NEW: when a driver accepts a job, the Worker now pushes Faraz's
+    admin devices ("Job accepted — <driver> accepted <suburb> — $<pay>");
+    before this, accept sent NO push to admin at all (job posts and chat
+    messages already did); (4) NEW admin-only POST /api/push/test +
+    "Send test notification" button in the Admin profile menu, so Faraz
+    can prove his phone receives pushes without waiting for a real
+    event; (5) apple-touch-icon added to index.html pointing at the
+    existing /ek415-logo.png (256x256), so the Home Screen icon is the
+    real EK415 logo. No change to the in-app banner (10w), Date/Time
+    icon pickers, Print, delete sync, Call buttons, header EK415 or
+    chat-profile edit; no glow. Worker uploaded via the Cloudflare API
+    (PUT workers/scripts, D1 binding only — ADMIN_PIN and VAPID secrets
+    untouched and still serving). Verified live: Worker health ok,
+    GET /api/push/vapid-key serves the public key, POST /api/push/test
+    without PIN returns 401 "Wrong or missing admin PIN", Pages
+    deployment all stages success, live bundle JS index-RnhEcHtq.js /
+    CSS index-Bc1qiKNt.css contains "Send test notification", "Get
+    notifications on your iPhone", "Tap Share", sw.js + manifest 200,
+    "icon-picker", `head-monogram`, "Print all jobs", "+ Add a Job",
+    `post-round-btn` present, zero "GNF", Week One still 46 jobs /
+    $3,305 via the live API. NOT yet proven on Faraz's phone — he must
+    still do the iPhone steps himself: (1) in Safari, Share → Add to
+    Home Screen, (2) open EK415 from the Home Screen icon, (3) tap
+    Allow notifications, (4) tap "Send test notification" in the Admin
+    profile menu and watch the phone alert arrive. Until he does that,
+    do NOT claim phone push works.
+    Code commit 786f02ea2d5f382c87a845b9442d36534d5eae35, Worker
+    deployment e7957ad63ea841e89316085e4b2a8cd9 (API upload), Pages
+    deployment 65b89153-6ce2-4c99-9e37-1b42c343653b (all stages success).
 11. `/estimate` redirects to `/admin` — there is no standalone Estimate
     portal (two portals only: Admin + Driver).
 
