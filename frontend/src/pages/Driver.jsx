@@ -201,9 +201,13 @@ export default function DriverPage() {
     let cancelled = false
     async function load(first) {
       try {
-        const [p, a, ws, ms, postedAll] = await Promise.all([
+        const [p, a, ws, ms, postedAll, accAll] = await Promise.all([
           api.listJobs({ week, status: 'posted' }),
           driverId ? api.listJobs({ week, status: 'accepted', driverId }) : Promise.resolve([]),
+          // Earnings (all weeks) — refresh it on every poll too, so a job
+          // Faraz deletes in Admin disappears from Earnings and its totals
+          // within 15s instead of staying until the driver logs out.
+          driverId ? api.listJobs({ status: 'accepted', driverId }) : Promise.resolve([]),
           api.listWeeks(),
           // Background thread check: a reply from Faraz pops up on top of
           // the phone even when the driver is on Find Jobs / Earnings —
@@ -255,6 +259,7 @@ export default function DriverPage() {
         if (last) prevThreadLastRef.current = last.id
         setPosted((prev) => (sameJSON(prev, p) ? prev : p))
         setAccepted((prev) => (sameJSON(prev, a) ? prev : a))
+        setAcceptedAll((prev) => (sameJSON(prev, accAll) ? prev : accAll))
         const prevWeeks = weeksRef.current
         weeksRef.current = ws
         setWeeks((prev) => (sameJSON(prev, ws) ? prev : ws))
