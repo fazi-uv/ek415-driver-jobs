@@ -159,6 +159,18 @@ export const api = {
   loginDriver: (username, pin) =>
     request('/api/drivers/login', { method: 'POST', body: { username, pin } }).then((d) => d.driver),
 
+  // --- Web Push notifications (phone alerts for new jobs / messages) ---
+  // The browser subscribes this device; the Worker stores the
+  // subscription in D1 and sends the encrypted push when a job is posted
+  // or a chat message arrives. The public VAPID key comes from the
+  // Worker — nothing push-related is baked into the build.
+  getVapidKey: () => request('/api/push/vapid-key', { retry: true }).then((d) => d),
+  subscribePush: (sub, admin = false) =>
+    request('/api/push/subscribe', { method: 'POST', body: sub, ...(admin ? { pin: true } : {}) }).then((d) => d),
+  unsubscribePush: (endpoint) =>
+    request('/api/push/subscribe', { method: 'DELETE', body: { endpoint } }).then((d) => d),
+  pushStatus: () => request('/api/push/status', { pin: true, retry: true }),
+
   // --- Driver ↔ admin chat (Contact Us) — one thread per driver ---
   // Driver sends (open, logged-in driver); admin replies with the admin
   // PIN (same endpoint — the PIN decides the sender role). A driver only

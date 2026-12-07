@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import AdminPage from './pages/Admin.jsx'
 import DriverPage from './pages/Driver.jsx'
 import LoginPanel from './components/LoginPanel.jsx'
+import { NotifyToasts, NotificationPrompt, NotificationSettings } from './components/NotifyToasts.jsx'
+import { registerServiceWorker } from './push.js'
 import { getDriverLogin, setDriverLogin, hasPin, setPin } from './api.js'
 import { scrollMainToTop } from './lib.js'
 
@@ -117,6 +119,13 @@ export default function App() {
     return () => window.removeEventListener('ek415:driver-login-change', sync)
   }, [])
 
+  // Register the push service worker once, so a notification can arrive
+  // even with the portal closed. Silent if the browser cannot do it —
+  // the in-app banners still work.
+  useEffect(() => {
+    registerServiceWorker()
+  }, [])
+
   function go(p) {
     const target = resolvePath(p === '/estimate' ? '/admin' : p)
     if (window.location.pathname !== target) {
@@ -158,6 +167,14 @@ export default function App() {
 
   return (
     <div className="app">
+      {/* In-app notification banners (top of the screen) + the one-time
+          "turn notifications on?" prompt for a logged-in user. The prompt
+          asks once per device; the toggle lives in the profile menu. */}
+      <NotifyToasts />
+      <NotificationPrompt
+        role={isAdminPortal ? 'admin' : driverLogin ? 'driver' : null}
+        driverId={driverLogin ? driverLogin.id : null}
+      />
       <header className="topbar">
         <button type="button" className="brand brand-btn" onClick={() => go('/')} aria-label="EK415 Driver Jobs — home">
           <span className="brand-mark">EK415</span>
@@ -202,6 +219,7 @@ export default function App() {
           <button type="button" className="drawer-item" onClick={() => driverMenuAction('contact')}>
             Contact Us
           </button>
+          <NotificationSettings role="driver" driverId={driverLogin ? driverLogin.id : null} />
           {driverLogin && (
             <button type="button" className="drawer-item danger" onClick={driverLogout}>
               Log out
@@ -218,6 +236,7 @@ export default function App() {
           title="Faraz"
           subtitle="Admin · EK415"
         >
+          <NotificationSettings role="admin" driverId={null} />
           <button type="button" className="drawer-item danger" onClick={adminLock}>
             Lock / Log out
           </button>

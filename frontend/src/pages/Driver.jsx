@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, getDriverLogin, setDriverLogin } from '../api.js'
+import { showToast } from '../notify.js'
 import { fmtMoney, fmtDateTime, fmtDay, fmtWeekRange, groupByDay, sameJSON, scrollMainToTop, sumPay } from '../lib.js'
 import LoginPanel from '../components/LoginPanel.jsx'
 import { WeekPicker } from './Admin.jsx'
@@ -97,6 +98,14 @@ export default function DriverPage() {
   // board follows it so the new jobs are visible at once.
   const boardLoadedOnceRef = useRef(false)
   const weeksRef = useRef([])
+  // Baselines for the top-of-screen banners: only jobs/messages that
+  // appear AFTER the first load pop up — the ones already there do not.
+  const prevPostedIdsRef = useRef(null) // Set of posted job ids, or null until first load
+  const prevThreadLastRef = useRef(null) // id of the last chat message seen, or null until first load
+  const viewRef = useRef(view)
+  useEffect(() => {
+    viewRef.current = view
+  }, [view])
   useEffect(() => {
     weeksRef.current = weeks
   }, [weeks])
@@ -110,12 +119,52 @@ export default function DriverPage() {
     let cancelled = false
     async function load(first) {
       try {
-        const [p, a, ws] = await Promise.all([
+        const [p, a, ws, ms] = await Promise.all([
           api.listJobs({ week, status: 'posted' }),
           driverId ? api.listJobs({ week, status: 'accepted', driverId }) : Promise.resolve([]),
           api.listWeeks(),
+          // Background thread check: a reply from Faraz pops up on top of
+          // the phone even when the driver is on Open Jobs / My Jobs —
+          // the chat tab itself only polls while it is open.
+          driverId ? api.getThread(driverId) : Promise.resolve([]),
         ])
         if (cancelled) return
+        // New open-board jobs since the last poll → banner on top of the
+        // screen ("New job posted: <suburb> — $<pay>"). The first load
+        // only sets the baseline — jobs already on the board do not pop.
+        if (prevPostedIdsRef.current) {
+          const fresh = p.filter((j) => !prevPostedIdsRef.current.has(j.id))
+          for (const j of fresh.slice(0, 3)) {
+            showToast({
+              title: 'New job posted',
+              body: `${j.suburb} — ${fmtMoney(j.pay)}`,
+              actionLabel: 'View jobs',
+              onAction: () => {
+                setView('board')
+                scrollMainToTop()
+              },
+            })
+          }
+        }
+        prevPostedIdsRef.current = new Set(p.map((j) => j.id))
+        // A new reply from Faraz (last message is his, and it is new) →
+        // banner — unless the driver is already looking at the chat.
+        const last = ms.length ? ms[ms.length - 1] : null
+        if (
+          last &&
+          last.senderRole === 'admin' &&
+          prevThreadLastRef.current !== null &&
+          last.id !== prevThreadLastRef.current &&
+          viewRef.current !== 'contact'
+        ) {
+          showToast({
+            title: 'New message from Faraz',
+            body: last.body.length > 120 ? last.body.slice(0, 120) + '…' : last.body,
+            actionLabel: 'Open chat',
+            onAction: () => setView('contact'),
+          })
+        }
+        if (last) prevThreadLastRef.current = last.id
         setPosted((prev) => (sameJSON(prev, p) ? prev : p))
         setAccepted((prev) => (sameJSON(prev, a) ? prev : a))
         const prevWeeks = weeksRef.current

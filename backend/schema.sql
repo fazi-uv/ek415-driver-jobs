@@ -86,3 +86,21 @@ CREATE TABLE IF NOT EXISTS messages (
   is_read INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_messages_driver ON messages (driver_id, created_at);
+
+-- Web Push subscriptions (Dec 2026): one row per device/browser that
+-- allowed notifications. role 'driver' (+ driver_id) = that driver's
+-- phone; role 'admin' = Faraz's admin devices. endpoint is the push
+-- service URL (unique per subscription); p256dh/auth are the browser's
+-- encryption keys for that subscription. The VAPID keys themselves are
+-- Worker secrets, never stored here. A dead endpoint (404/410 from the
+-- push service) is deleted by the Worker on send.
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id TEXT PRIMARY KEY,
+  endpoint TEXT NOT NULL UNIQUE,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  role TEXT NOT NULL,               -- 'driver' | 'admin'
+  driver_id TEXT REFERENCES drivers(id),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_push_role ON push_subscriptions (role, driver_id);

@@ -135,6 +135,15 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
   `wrangler d1 execute ... --remote` route (or the D1 query API) — the
   Worker deploy below does NOT run migrations. Do NOT re-run it after
   it is applied.
+- `push_subscriptions` added 7 Dec 2026 (Web Push: one row per device that
+  allowed notifications — endpoint, p256dh, auth, role 'driver'|'admin',
+  driver_id). In `backend/schema.sql`; applied to live D1 via the D1
+  query API the same day. VAPID keys are Worker secrets
+  (`VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`, set via the Workers secrets
+  API — never in code or git). The public key is served by
+  `GET /api/push/vapid-key`. iPhone needs Add to Home Screen (iOS 16.4+)
+  before web push works — the portal says so in the UI; Android works
+  from the browser. Do NOT re-run this migration after it is applied.
 - Do NOT re-run any of these migrations on the live DB — all are already
   applied (verified: still 16 drivers, 46 jobs after the Dec 7 step —
   46 seed jobs; Faraz's $65 Week Two test job was deleted from live D1,

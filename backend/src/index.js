@@ -153,6 +153,143 @@ function isAdmin(request, env) {
   return !!pin && pin === env.ADMIN_PIN;
 }
 
+// ---- Web Push (RFC 8291 aes128gcm + RFC 8292 VAPID), zero dependencies ----
+// Push subscriptions live in D1 (push_subscriptions). The VAPID keys live
+// in Worker secrets: VAPID_PUBLIC_KEY = base64url of the 65-byte
+// uncompressed P-256 point, VAPID_PRIVATE_KEY = base64url of the 32-byte
+// scalar. The private key is never logged or returned. Push is best-effort:
+// a failed send never fails the API call that triggered it, and a dead
+// endpoint (404/410 from the push service) deletes its subscription.
+const concatBytes = (...parts) => {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let off = 0;
+  for (const p of parts) { out.set(p, off); off += p.length; }
+  return out;
+};
+const b64urlEncode = (buf) => {
+  const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  let s = '';
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+};
+const b64urlDecode = (str) => {
+  const s = String(str).replace(/-/g, '+').replace(/_/g, '/');
+  const bin = atob(s + '='.repeat((4 - (s.length % 4)) % 4));
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+};
+async function hmacSha256(keyBytes, dataBytes) {
+  const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return new Uint8Array(await crypto.subtle.sign('HMAC', key, dataBytes));
+}
+async function hkdfExpand(prk, info, len) {
+  let t = new Uint8Array(0);
+  let out = new Uint8Array(0);
+  for (let i = 1; out.length < len; i++) {
+    const input = concatBytes(t, info, new Uint8Array([i]));
+    t = await hmacSha256(prk, input);
+    out = concatBytes(out, t);
+  }
+  return out.slice(0, len);
+}
+
+// Send one encrypted push message. Returns { status } or { skipped: true }
+// when push is not configured or the subscription is malformed.
+async function sendWebPush(env, sub, payload) {
+  const publicKey = env.VAPID_PUBLIC_KEY;
+  const privateKey = env.VAPID_PRIVATE_KEY;
+  if (!publicKey || !privateKey) return { skipped: true };
+  const endpoint = sub.endpoint;
+  const clientPub = b64urlDecode(sub.p256dh);
+  const auth = b64urlDecode(sub.auth);
+  if (clientPub.length !== 65 || auth.length < 16) return { skipped: true };
+  const enc = new TextEncoder();
+  // Ephemeral ECDH keypair; shared secret with the subscriber's key.
+  const eph = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const ephPubRaw = new Uint8Array(await crypto.subtle.exportKey('raw', eph.publicKey));
+  const clientPubKey = await crypto.subtle.importKey('raw', clientPub, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: clientPubKey }, eph.privateKey, 256));
+  // RFC 8291: PRK = HKDF-Extract(auth, shared); IKM = Expand(PRK, key_info);
+  // CEK/nonce = Expand(IKM, content-encoding infos).
+  const prk = await hmacSha256(auth, shared);
+  const keyInfo = concatBytes(enc.encode('WebPush: info\0'), clientPub, ephPubRaw);
+  const ikm = await hkdfExpand(prk, keyInfo, 32);
+  const cek = await hkdfExpand(ikm, enc.encode('Content-Encoding: aes128gcm\0'), 16);
+  const nonce = await hkdfExpand(ikm, enc.encode('Content-Encoding: nonce\0'), 12);
+  // Plaintext = JSON payload + 0x02 delimiter (no extra padding needed).
+  const payloadBytes = enc.encode(JSON.stringify(payload));
+  const plain = new Uint8Array(payloadBytes.length + 1);
+  plain.set(payloadBytes);
+  plain[payloadBytes.length] = 0x02;
+  const cekKey = await crypto.subtle.importKey('raw', cek, { name: 'AES-GCM' }, false, ['encrypt']);
+  const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, cekKey, plain));
+  // Header: salt(16) + record size 4096(4) + key length 65(1) + ephemeral key(65).
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const body = concatBytes(salt, new Uint8Array([0, 0, 0x10, 0]), new Uint8Array([65]), ephPubRaw, cipher);
+  // VAPID JWT (RFC 8292): ES256 over header.claims, aud = push service origin.
+  const pubBytes = b64urlDecode(publicKey);
+  const vapidKey = await crypto.subtle.importKey(
+    'jwk',
+    { kty: 'EC', crv: 'P-256', x: b64urlEncode(pubBytes.slice(1, 33)), y: b64urlEncode(pubBytes.slice(33, 65)), d: privateKey },
+    { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const nowSec = Math.floor(Date.now() / 1000);
+  const jwtHead = b64urlEncode(enc.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
+  const jwtBody = b64urlEncode(enc.encode(JSON.stringify({
+    aud: new URL(endpoint).origin, exp: nowSec + 12 * 3600, sub: 'mailto:ek415@ek415-driver-jobs.pages.dev',
+  })));
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, vapidKey, enc.encode(jwtHead + '.' + jwtBody)));
+  const jwt = jwtHead + '.' + jwtBody + '.' + b64urlEncode(sig);
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/octet-stream',
+      'Content-Encoding': 'aes128gcm',
+      TTL: '86400',
+      Authorization: `vapid t=${jwt}, k=${publicKey}`,
+    },
+    body,
+  });
+  return { status: res.status };
+}
+
+// Fan out a push notification to stored subscriptions. role 'driver' =
+// every driver (or one driverId); role 'admin' = Faraz's admin devices.
+// Best-effort: never throws, never fails the caller's request.
+async function notifyPush(env, { role, driverId = null, title, body, url, tag }) {
+  if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) return;
+  try {
+    let rows;
+    if (driverId) {
+      rows = (await env.DB.prepare('SELECT * FROM push_subscriptions WHERE role = ? AND driver_id = ?').bind(role, driverId).all()).results;
+    } else {
+      rows = (await env.DB.prepare('SELECT * FROM push_subscriptions WHERE role = ?').bind(role).all()).results;
+    }
+    await Promise.allSettled(rows.map(async (sub) => {
+      try {
+        const r = await sendWebPush(env, sub, { title, body, url, tag });
+        // Dead endpoint: the browser uninstalled / revoked — drop it so
+        // later sends do not keep failing.
+        if (r.status === 404 || r.status === 410) {
+          await env.DB.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').bind(sub.endpoint).run();
+        }
+      } catch {
+        // One dead endpoint must not break the rest.
+      }
+    }));
+  } catch {
+    // Push is best-effort; the API call itself already succeeded.
+  }
+}
+
+// Fire a push without blocking the response. Uses ctx.waitUntil when the
+// Worker runtime offers it; otherwise the send runs in the background.
+function firePush(env, ctx, args) {
+  const p = notifyPush(env, args);
+  if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(p);
+  else p.catch(() => {});
+}
+
 async function readBody(request) {
   try {
     const body = await request.json();
@@ -162,7 +299,7 @@ async function readBody(request) {
   }
 }
 
-async function route(request, env, url) {
+async function route(request, env, url, ctx) {
   const db = env.DB;
   const seg = url.pathname.split('/').filter(Boolean); // e.g. ['api','jobs','j001','accept']
   const method = request.method;
@@ -304,6 +441,79 @@ async function route(request, env, url) {
     return json({ driverId, settledCount: owed.n, settledTotal: toDollars(owed.total_cents) });
   }
 
+  // ---- Web Push subscriptions ---------------------------------------------
+  // Phones get a real notification even when the portal is closed:
+  // POST /api/push/subscribe stores the browser's push subscription
+  // (endpoint + keys) in D1, keyed by role. Drivers subscribe as role
+  // 'driver' with their driverId; Faraz subscribes as role 'admin' (PIN
+  // required — his admin devices only). The public VAPID key is served
+  // openly so the browser can subscribe; the private key never leaves
+  // the Worker secrets. iPhone reality: iOS Safari only delivers web
+  // push to a PWA installed via Add to Home Screen (iOS 16.4+) — the
+  // portal tells iPhone users that in the UI; Android/Chrome works
+  // straight from the browser.
+  if (seg[1] === 'push') {
+    // GET /api/push/vapid-key — the public key the browser subscribes with.
+    if (seg[2] === 'vapid-key' && method === 'GET') {
+      if (!env.VAPID_PUBLIC_KEY) return err('Push notifications are not set up yet', 503);
+      return json({ publicKey: env.VAPID_PUBLIC_KEY });
+    }
+    // POST /api/push/subscribe — store a subscription.
+    // { endpoint, keys: { p256dh, auth }, role: 'driver'|'admin', driverId? }
+    if (seg[2] === 'subscribe' && method === 'POST') {
+      const body = await readBody(request);
+      if (!body) return err('Invalid JSON body');
+      const endpoint = typeof body.endpoint === 'string' ? body.endpoint : '';
+      const p256dh = body.keys && typeof body.keys.p256dh === 'string' ? body.keys.p256dh : '';
+      const auth = body.keys && typeof body.keys.auth === 'string' ? body.keys.auth : '';
+      const role = body.role;
+      if (!endpoint.startsWith('https://')) return err('endpoint must be an https URL');
+      if (!p256dh || !auth) return err('p256dh and auth keys are required');
+      if (role !== 'driver' && role !== 'admin') return err('role must be "driver" or "admin"');
+      let driverId = null;
+      if (role === 'driver') {
+        driverId = typeof body.driverId === 'string' ? body.driverId : '';
+        if (!driverId) return err('driverId is required for a driver subscription');
+        const driver = await db.prepare('SELECT id FROM drivers WHERE id = ?').bind(driverId).first();
+        if (!driver) return err('Driver not found', 404);
+      } else {
+        const authz = requireAdmin(request, env);
+        if (authz) return authz;
+      }
+      const id = crypto.randomUUID();
+      await db.prepare(
+        `INSERT INTO push_subscriptions (id, endpoint, p256dh, auth, role, driver_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth,
+           role = excluded.role, driver_id = excluded.driver_id, created_at = excluded.created_at`
+      ).bind(id, endpoint, p256dh, auth, role, driverId, now()).run();
+      return json({ ok: true });
+    }
+    // DELETE /api/push/subscribe — remove a subscription ({ endpoint }).
+    // Open: the endpoint URL itself is the credential — only the device
+    // that owns it can unsubscribe it.
+    if (seg[2] === 'subscribe' && method === 'DELETE') {
+      const body = await readBody(request);
+      if (!body || typeof body.endpoint !== 'string' || !body.endpoint) return err('endpoint is required');
+      await db.prepare('DELETE FROM push_subscriptions WHERE endpoint = ?').bind(body.endpoint).run();
+      return json({ ok: true });
+    }
+    // GET /api/push/status — admin-only: how many devices are subscribed.
+    if (seg[2] === 'status' && method === 'GET') {
+      const authz = requireAdmin(request, env);
+      if (authz) return authz;
+      const { results } = await db.prepare(
+        'SELECT role, COUNT(*) AS n FROM push_subscriptions GROUP BY role'
+      ).all();
+      const counts = { drivers: 0, admins: 0 };
+      for (const r of results) {
+        if (r.role === 'driver') counts.drivers = r.n;
+        if (r.role === 'admin') counts.admins = r.n;
+      }
+      return json({ ...counts, total: counts.drivers + counts.admins, vapidConfigured: !!env.VAPID_PUBLIC_KEY });
+    }
+  }
+
   // ---- Driver ↔ admin chat (Contact Us) -----------------------------------
   // One thread per driver. The driver sends from the Drivers tab (Contact
   // Us); Faraz replies from the Admin panel's Inbox tab. Both sides see the
@@ -329,6 +539,15 @@ async function route(request, env, url) {
         'INSERT INTO messages (id, driver_id, sender_role, body, created_at, is_read) VALUES (?, ?, ?, ?, ?, 0)'
       ).bind(id, driver.id, senderRole, text, now()).run();
       const row = await db.prepare('SELECT * FROM messages WHERE id = ?').bind(id).first();
+      // Push: a driver message pops up on Faraz's phone; an admin reply
+      // pops up on that driver's phone — even with the portal closed.
+      // The in-app banner + "tun" cover the open-panel case.
+      const preview = text.length > 120 ? text.slice(0, 120) + '…' : text;
+      if (senderRole === 'driver') {
+        firePush(env, ctx, { role: 'admin', title: `New message from ${driver.name}`, body: preview, url: '/admin', tag: `ek415-msg-${driver.id}` });
+      } else {
+        firePush(env, ctx, { role: 'driver', driverId: driver.id, title: 'New message from Faraz', body: preview, url: '/driver', tag: `ek415-msg-${driver.id}` });
+      }
       return json({ message: messageOut(row) }, 201);
     }
     // GET /api/messages?driverId=... — one driver's thread, oldest first.
@@ -444,7 +663,21 @@ async function route(request, env, url) {
         throw e;
       }
       const row = await db.prepare(JOB_SELECT + ' WHERE j.id = ?').bind(id).first();
-      return json({ job: jobOut(row) }, 201);
+      const job = jobOut(row);
+      // Push: a newly posted open-board job pops up on every driver's
+      // phone ("New job posted: <suburb> — $<pay>"). Manual/accepted
+      // jobs are already assigned — drivers do not need a push for them.
+      if (job.status === 'posted') {
+        const route = [job.pickup, job.dropoff].filter(Boolean).join(' → ');
+        firePush(env, ctx, {
+          role: 'driver',
+          title: 'New job posted',
+          body: `${job.suburb} — $${job.pay}${route ? ` · ${route}` : ''}`,
+          url: '/driver',
+          tag: `ek415-job-${job.id}`,
+        });
+      }
+      return json({ job }, 201);
     }
   }
 
@@ -638,7 +871,7 @@ export default {
       return cors(new Response(null, { status: 204 }));
     }
     try {
-      return cors(await route(request, env, new URL(request.url)));
+      return cors(await route(request, env, new URL(request.url), ctx));
     } catch (e) {
       return cors(err(e.message || 'Server error', 500));
     }

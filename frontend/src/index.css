@@ -946,3 +946,76 @@ label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; c
 
 .driver-job-route { flex: 1; min-width: 8rem; overflow-wrap: anywhere; }
 .driver-job-badges { display: flex; gap: 0.3rem; flex-wrap: wrap; }
+
+/* --- Notifications: top-of-screen banners, pop-ups and prompt ---------
+   The in-app banner is the fallback that works everywhere — even where
+   real push cannot (iPhone browser without the Home Screen install,
+   permission denied). Web Push (service worker) is the extra layer for
+   a closed/locked phone. Banners are gold-bordered frosted glass, like
+   the rest of the design, and sit above the content (sticky, so the
+   admin pop-up stays at the top of the screen on whatever tab is open). */
+.notify-stack {
+  position: fixed; top: calc(0.6rem + env(safe-area-inset-top, 0px)); left: 50%;
+  transform: translateX(-50%); z-index: 200; width: min(480px, calc(100% - 1.5rem));
+  display: flex; flex-direction: column; gap: 0.5rem; pointer-events: none;
+}
+.notify-toast {
+  display: flex; align-items: stretch; gap: 0.25rem; pointer-events: auto;
+  background: rgba(22, 16, 11, 0.92); backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  border: 1px solid rgba(240, 192, 64, 0.55); border-radius: 14px;
+  box-shadow: 0 0 24px rgba(240, 192, 64, 0.35), 0 12px 32px rgba(0, 0, 0, 0.55);
+  animation: notify-slide-down 0.25s ease-out; overflow: hidden;
+}
+@keyframes notify-slide-down {
+  from { opacity: 0; transform: translateY(-12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.notify-toast-main {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.1rem;
+  text-align: left; background: none; border: none; cursor: pointer;
+  padding: 0.7rem 0.8rem; color: var(--text); font-family: inherit; font-size: 0.95rem;
+}
+.notify-toast-main strong { color: var(--gold-bright); font-size: 0.95rem; }
+.notify-toast-main span { overflow-wrap: anywhere; }
+.notify-toast-action { color: var(--gold-bright); font-weight: 700; font-size: 0.85rem; }
+.notify-toast-close {
+  background: none; border: none; cursor: pointer; color: var(--muted);
+  font-size: 1rem; padding: 0.6rem 0.7rem; align-self: flex-start;
+}
+/* Admin live pop-up: same banner, but sticky at the top of the scrolling
+   admin content, so it shows on Home / Post / Drivers / Jobs / Estimate
+   — not only on Messages. */
+.notify-banner {
+  position: sticky; top: 0; z-index: 80; margin-bottom: 0.75rem;
+  display: flex; align-items: stretch; gap: 0.25rem;
+  background: rgba(22, 16, 11, 0.95); backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  border: 1px solid rgba(240, 192, 64, 0.6); border-radius: 14px;
+  box-shadow: 0 0 24px rgba(240, 192, 64, 0.4), 0 12px 32px rgba(0, 0, 0, 0.55);
+  animation: notify-slide-down 0.25s ease-out; overflow: hidden;
+}
+.notify-banner-main {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.1rem;
+  text-align: left; background: none; border: none; cursor: pointer;
+  padding: 0.7rem 0.8rem; color: var(--text); font-family: inherit; font-size: 0.95rem;
+}
+.notify-banner-main strong { color: var(--gold-bright); font-size: 0.95rem; }
+.notify-banner-main span { overflow-wrap: anywhere; }
+/* One-time "turn notifications on?" prompt (bottom, above the bottom bar). */
+.notify-prompt {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px)); z-index: 190;
+  width: min(480px, calc(100% - 1.5rem));
+  background: rgba(22, 16, 11, 0.95); backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  border: 1px solid rgba(240, 192, 64, 0.55); border-radius: 14px;
+  box-shadow: 0 0 24px rgba(240, 192, 64, 0.35), 0 12px 32px rgba(0, 0, 0, 0.55);
+  padding: 0.9rem; animation: notify-slide-down 0.25s ease-out;
+}
+.notify-prompt p { margin: 0.35rem 0 0; }
+.notify-prompt-actions { display: flex; gap: 0.5rem; margin-top: 0.7rem; }
+/* Notification on/off row inside the profile side menu. */
+.notify-settings { padding: 0.6rem 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); margin: 0.4rem 0; }
+.notify-settings-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.6rem; }
+.notify-settings .error { margin: 0.4rem 0 0; }

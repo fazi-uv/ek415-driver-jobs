@@ -121,6 +121,31 @@ export default function AdminPage() {
   const soundOnRef = useRef(soundOn)
   const audioCtxRef = useRef(null)
   const prevUnreadRef = useRef(null)
+  // Live message pop-up (Faraz's new requirement): when a driver message
+  // arrives while the panel is open — on ANY tab, not just Messages — a
+  // banner pops up at the top of the screen with the driver's name +
+  // message preview, next to the badge and the "tun" ding. Tapping it
+  // opens that driver's chat. The refs below track the previous poll so
+  // only genuinely NEW messages pop up, and so the banner is suppressed
+  // when Faraz is already looking at that very thread.
+  const [msgAlert, setMsgAlert] = useState(null) // { driverId, driverName, body } | null
+  const prevThreadsRef = useRef(null) // driverId -> { unreadCount, lastBody, lastAt }
+  const tabRef = useRef(tab)
+  const selectedThreadRef = useRef(selectedThread)
+  useEffect(() => {
+    tabRef.current = tab
+  }, [tab])
+  useEffect(() => {
+    selectedThreadRef.current = selectedThread
+  }, [selectedThread])
+
+  // A pop-up banner dismisses itself after 10s (Faraz can also tap ✕ or
+  // open the chat — either way it goes away and the badge stays).
+  useEffect(() => {
+    if (!msgAlert) return undefined
+    const timer = window.setTimeout(() => setMsgAlert(null), 10000)
+    return () => window.clearTimeout(timer)
+  }, [msgAlert])
 
   // Unlock audio on the first tap/click anywhere — browsers block sound
   // until the user has interacted with the page. After that, new-message
@@ -206,18 +231,37 @@ export default function AdminPage() {
   // them every 15 seconds while the panel stays open, so the unread badge
   // and the drivers list stay current on every tab. When the unread count
   // RISES (a new driver message arrived), play the "tun" ding — once per
-  // new message, never on every poll. The first load only sets the
-  // baseline, so messages that were already there do not ding.
+  // new message, never on every poll — AND pop a banner at the top of the
+  // screen with the driver's name + message preview, on whatever tab
+  // Faraz has open. The first load only sets the baseline, so messages
+  // that were already there do not ding or pop up.
   // `quiet` = a background poll: it never flashes an error (a failed poll
   // just tries again next cycle), and state only updates when the data
   // actually changed, so the list never flickers or re-renders for
-  // nothing. The badge and the ding still run off the fresh response, so
-  // new messages stay noticeable.
+  // nothing. The badge, the ding and the pop-up still run off the fresh
+  // response, so new messages stay noticeable.
   const loadThreads = useCallback(async (quiet = false) => {
     try {
       const ts = await api.listThreads()
       setThreads((prev) => (sameJSON(prev, ts.threads) ? prev : ts.threads))
       setUnreadCount(ts.unreadCount)
+      // Which thread(s) gained unread messages since the last poll?
+      const prevMap = prevThreadsRef.current
+      const newMap = new Map(ts.threads.map((t) => [t.driverId, { unreadCount: t.unreadCount, lastBody: t.lastBody, lastAt: t.lastAt }]))
+      if (prevMap) {
+        let best = null
+        for (const t of ts.threads) {
+          const prev = prevMap.get(t.driverId)
+          if (prev && t.unreadCount > prev.unreadCount && t.lastBody) {
+            if (!best || (t.lastAt || '') > (best.lastAt || '')) best = t
+          }
+        }
+        // Don't pop up when Faraz is already looking at that very thread.
+        if (best && !(tabRef.current === 'messages' && selectedThreadRef.current === best.driverId)) {
+          setMsgAlert({ driverId: best.driverId, driverName: best.driverName, body: best.lastBody })
+        }
+      }
+      prevThreadsRef.current = newMap
       if (prevUnreadRef.current === null) {
         prevUnreadRef.current = ts.unreadCount
       } else if (ts.unreadCount > prevUnreadRef.current) {
@@ -244,6 +288,7 @@ export default function AdminPage() {
   // refresh the threads list so the unread badge clears.
   async function openThread(driverId) {
     setSelectedThread(driverId)
+    setMsgAlert((a) => (a && a.driverId === driverId ? null : a))
     setThreadMessages([])
     setThreadLoading(true)
     try {
@@ -484,6 +529,35 @@ export default function AdminPage() {
       {error && <p className="error">{error}</p>}
       {notice && <p className="notice">{notice}</p>}
       {loading && <p className="muted">Loading…</p>}
+
+      {/* Live message pop-up: a driver message that arrives while the
+          panel is open shows right here, on top of whatever tab Faraz has
+          open — driver name + message preview. Tap to open that chat. */}
+      {msgAlert && (
+        <div className="notify-banner" role="alert">
+          <button
+            type="button"
+            className="notify-banner-main"
+            onClick={() => {
+              setTab('messages')
+              openThread(msgAlert.driverId)
+              setMsgAlert(null)
+            }}
+          >
+            <strong>New message from {msgAlert.driverName}</strong>
+            <span>{msgAlert.body}</span>
+            <span className="notify-toast-action">Open chat →</span>
+          </button>
+          <button
+            type="button"
+            className="notify-toast-close"
+            aria-label="Dismiss notification"
+            onClick={() => setMsgAlert(null)}
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       <div className="tab-bar" role="tablist" aria-label="Admin sections">
         {TABS.map((t) => (

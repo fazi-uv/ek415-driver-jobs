@@ -103,6 +103,16 @@ type Week = { weekStart: string; weekEnd: string; label: string; jobCount: numbe
 | GET | `/api/messages` | PIN | Admin-only: ALL drivers with their chat stats → `{ threads: DriverThread[], unreadCount }`. Drivers with unread messages carry the notification (`unreadCount` > 0); drivers with no messages yet show `lastBody: null`, `messageCount: 0`. |
 | POST | `/api/messages/:driverId/read` | — | Mark a thread read. With a valid admin PIN it marks the DRIVER's messages read (Faraz opened the thread — this flips their status to "View" in the driver's chat); without one it marks the ADMIN's replies read (the driver opened Contact Us). → `{ ok: true }` |
 | GET | `/api/suburbs?q=` | — | `{ suggestions: [{ display: string, suburb: string }] }`. OpenStreetMap Nominatim proxy, biased to Australia/Sydney (the Google Maps key is browser-restricted and must NOT be used here). Empty `q` → `{ suggestions: [] }`. |
+| GET | `/api/push/vapid-key` | — | `{ publicKey }` — the VAPID public key the browser subscribes with. `503` until the VAPID keys are set as Worker secrets. |
+| POST | `/api/push/subscribe` | driver: open, admin: PIN | Store a push subscription: `{ endpoint, keys: { p256dh, auth }, role: "driver" \| "admin", driverId? }` → `{ ok: true }`. Driver role needs an existing `driverId`; admin role needs the admin PIN. Upserts by endpoint (re-subscribing the same device updates it, never duplicates). |
+| DELETE | `/api/push/subscribe` | — | Remove a subscription: `{ endpoint }` → `{ ok: true }`. Open — the endpoint URL itself is the credential. |
+| GET | `/api/push/status` | PIN | `{ drivers, admins, total, vapidConfigured }` — how many devices are subscribed. |
+
+## Push notifications (Dec 2026)
+- **What the driver/admin gets:** a real phone notification (service worker + Web Push, VAPID, AES-128-GCM encrypted) when a job is posted ("New job posted: `<suburb>` — `$<pay>`", all drivers) or a chat message arrives (driver → Faraz's admin devices; Faraz → that driver's devices), even with the portal closed or the phone locked. A dead endpoint (404/410 from the push service) is deleted automatically.
+- **In-app banners (always work):** the portal polls every 15s, so a new job or message also pops a banner at the top of the screen while the app is open — driver side (new job / new Faraz reply) and admin side (a driver message pops up on ANY admin tab, with the driver's name + message preview and an "Open chat" button), plus the existing badge and "tun" ding. Banners are the fallback where real push cannot run.
+- **Setup:** VAPID keys are Worker secrets (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`) — never in code or git. Subscriptions live in D1 (`push_subscriptions`). The portal asks once per device ("Get notifications on your phone?") after login, with an on/off toggle in the profile side menu.
+- **iPhone reality:** iOS Safari only delivers web push to a PWA installed via Add to Home Screen, iOS 16.4+. The portal says this in the UI — on an iPhone the driver must add the site to the Home Screen first, open it from there, and then turn notifications on. Android/Chrome works straight from the browser. Without the install step, iPhone users still get the in-app banners.
 
 ## Errors
 `{ error: string }` with HTTP `400` (bad input), `401` (missing/wrong admin PIN),

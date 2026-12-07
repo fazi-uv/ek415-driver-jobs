@@ -19,6 +19,7 @@ The home page (`/`) is the login screen (design screen 00): EK415 branding, an A
 - **Frontend:** React + Vite (`frontend/`), one app with two sections, black & gold like the current Estimate view. Hosted on **Cloudflare Pages** (one domain, two routes).
 - **Backend:** Cloudflare **Worker** (`backend/src/index.js`, plain Node-style JavaScript, zero dependencies) + **D1** (one shared SQLite database). Chosen over a Node backend on Render because Faraz already chose Cloudflare hosting, D1 is the single shared database both portals read/write, and Workers never sleep — Render Free sleeps after inactivity, which would break the Driver Portal when a driver opens it at odd hours. The Worker uses Node-compatible JavaScript; the team can later move the same code to a Node server if ever needed.
 - **Suburb suggestions:** OpenStreetMap Nominatim, proxied through the Worker (`GET /api/suburbs?q=`). Faraz's Google Maps key is browser-restricted and does not work server-side, so it is **not** used here.
+- **Notifications:** Web Push (service worker `public/sw.js` + VAPID, `frontend/src/push.js`) plus in-app top banners driven by the 15s polls. A new job pops on every driver's phone; a chat message pops on the other side's phone. iPhone needs the site added to the Home Screen first (iOS 16.4+) — the portal says so in the UI. See API.md "Push notifications".
 - **Repo:** one GitHub repo, suggested name `ek415-driver-jobs` under `fazi-uv` (see `DEPLOY.md` — creating the repo needs Faraz's browser; the GitHub connector cannot create repos).
 
 ## Repo layout

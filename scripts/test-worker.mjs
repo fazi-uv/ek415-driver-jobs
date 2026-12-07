@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import worker from '../backend/src/index.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -39,14 +40,31 @@ const DB = {
 const env = { DB, ADMIN_PIN: 'test-pin-123' };
 const BASE = 'https://api.test';
 
-async function call(method, path, body, headers = {}) {
+// Test VAPID keys (generated fresh every run — never real keys): a P-256
+// pair whose public point / private scalar are the base64url forms the
+// Worker reads from its secrets.
+const b64urlBuf = (buf) => Buffer.from(buf).toString('base64url');
+const vapidPair = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+const vapidJwk = vapidPair.publicKey.export({ format: 'jwk' });
+const VAPID_PUBLIC_KEY = b64urlBuf(Buffer.concat([Buffer.from([4]), Buffer.from(vapidJwk.x, 'base64url'), Buffer.from(vapidJwk.y, 'base64url')]));
+const VAPID_PRIVATE_KEY = vapidPair.privateKey.export({ format: 'jwk' }).d;
+const vapidEnv = { ...env, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY };
+// A test subscriber keypair (the "phone"): its public point + auth secret
+// are what the browser would send when subscribing.
+const subPair = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+const subJwk = subPair.publicKey.export({ format: 'jwk' });
+const SUB_P256DH = b64urlBuf(Buffer.concat([Buffer.from([4]), Buffer.from(subJwk.x, 'base64url'), Buffer.from(subJwk.y, 'base64url')]));
+const SUB_AUTH = b64urlBuf(randomBytes(16));
+const SUB_ENDPOINT = 'https://push.example.com/test-sub-1';
+
+async function call(method, path, body, headers = {}, useEnv = env) {
   const res = await worker.fetch(
     new Request(BASE + path, {
       method,
       headers: { 'Content-Type': 'application/json', ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
     }),
-    env,
+    useEnv,
     {}
   );
   const text = await res.text();
@@ -307,6 +325,91 @@ check('admin reply now read', r.data.messages[1].isRead, true);
 sqlite.prepare('DELETE FROM messages WHERE driver_id = ?').run(ghuman.id);
 r = await call('GET', '/api/messages', undefined, { 'X-Admin-PIN': 'test-pin-123' });
 check('threads clean after delete', r.data.unreadCount, 0);
+
+// Web Push (Dec 2026) — subscriptions in D1, VAPID key served openly,
+// encrypted send on job posts + chat messages. The push service is
+// stubbed: requests to push.example.com are captured (never sent), and
+// everything else goes to the real fetch.
+r = await call('GET', '/api/push/vapid-key');
+check('vapid-key without keys -> 503', r.status, 503);
+r = await call('GET', '/api/push/vapid-key', undefined, {}, vapidEnv);
+check('vapid-key with keys -> 200 public key', [r.status, r.data.publicKey], [200, VAPID_PUBLIC_KEY]);
+r = await call('POST', '/api/push/subscribe', { endpoint: SUB_ENDPOINT, keys: { p256dh: SUB_P256DH, auth: SUB_AUTH }, role: 'driver', driverId: 'no-such-driver' }, {}, vapidEnv);
+check('subscribe driver unknown driver -> 404', r.status, 404);
+r = await call('POST', '/api/push/subscribe', { endpoint: SUB_ENDPOINT, keys: { p256dh: SUB_P256DH, auth: SUB_AUTH }, role: 'driver', driverId: ghuman.id });
+check('subscribe without keys env still stores (send is what needs keys)', r.status, 200);
+r = await call('POST', '/api/push/subscribe', { endpoint: SUB_ENDPOINT, keys: { p256dh: SUB_P256DH, auth: SUB_AUTH }, role: 'driver', driverId: ghuman.id }, {}, vapidEnv);
+check('subscribe driver -> 200 (upsert same endpoint)', r.status, 200);
+r = await call('POST', '/api/push/subscribe', { endpoint: 'https://push.example.com/admin-1', keys: { p256dh: SUB_P256DH, auth: SUB_AUTH }, role: 'admin' }, {}, vapidEnv);
+check('subscribe admin without PIN -> 401', r.status, 401);
+r = await call('POST', '/api/push/subscribe', { endpoint: 'https://push.example.com/admin-1', keys: { p256dh: SUB_P256DH, auth: SUB_AUTH }, role: 'admin' }, { 'X-Admin-PIN': 'test-pin-123' }, vapidEnv);
+check('subscribe admin with PIN -> 200', r.status, 200);
+r = await call('POST', '/api/push/subscribe', { endpoint: 'http://push.example.com/x', keys: { p256dh: SUB_P256DH, auth: SUB_AUTH }, role: 'driver', driverId: ghuman.id });
+check('subscribe non-https endpoint -> 400', r.status, 400);
+r = await call('POST', '/api/push/subscribe', { endpoint: SUB_ENDPOINT, keys: { p256dh: SUB_P256DH }, role: 'driver', driverId: ghuman.id });
+check('subscribe missing auth key -> 400', r.status, 400);
+r = await call('GET', '/api/push/status');
+check('push status without PIN -> 401', r.status, 401);
+r = await call('GET', '/api/push/status', undefined, { 'X-Admin-PIN': 'test-pin-123' }, vapidEnv);
+check('push status counts', [r.data.drivers, r.data.admins, r.data.total, r.data.vapidConfigured], [1, 1, 2, true]);
+
+// The encrypted send itself: stub the push service, post a job + a
+// message with VAPID keys configured, and check a real aes128gcm push
+// went out (VAPID auth header, encrypted body) — then a 410 removes
+// the dead subscription.
+const realFetch = globalThis.fetch;
+const pushCalls = [];
+let pushStatus = 201;
+globalThis.fetch = async (url, init) => {
+  const u = String(url);
+  if (u.startsWith('https://push.example.com')) {
+    pushCalls.push({ url: u, headers: init?.headers || {}, body: init?.body });
+    return new Response('ok', { status: pushStatus });
+  }
+  return realFetch(url, init);
+};
+const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+r = await call('POST', '/api/jobs', { date: '2026-12-07', suburb: 'Pushville', pay: 42 }, { 'X-Admin-PIN': 'test-pin-123' }, vapidEnv);
+check('post job with VAPID keys -> 201', r.status, 201);
+const pushJobId = r.data.job.id;
+await sleep(300);
+check('job post sent a push to the driver sub', pushCalls.length, 1);
+check('push has VAPID auth + aes128gcm encoding', [
+  String(pushCalls[0]?.headers?.Authorization || '').startsWith('vapid t='),
+  pushCalls[0]?.headers?.['Content-Encoding'],
+  pushCalls[0]?.headers?.['Content-Type'],
+], [true, 'aes128gcm', 'application/octet-stream']);
+check('push body is encrypted bytes (not plain JSON)', typeof pushCalls[0]?.body !== 'string' || !String(pushCalls[0]?.body).includes('Pushville'), true);
+r = await call('POST', '/api/messages', { driverId: ghuman.id, body: 'Push test message' }, {}, vapidEnv);
+check('driver message with VAPID keys -> 201', r.status, 201);
+await sleep(300);
+check('driver message pushed to the admin sub', pushCalls.length, 2);
+check('second push went to the admin endpoint', pushCalls[1]?.url, 'https://push.example.com/admin-1');
+r = await call('POST', '/api/messages', { driverId: ghuman.id, body: 'Admin reply here' }, { 'X-Admin-PIN': 'test-pin-123' }, vapidEnv);
+check('admin reply with VAPID keys -> 201', r.status, 201);
+await sleep(300);
+check('admin reply pushed to the driver sub', pushCalls.length, 3);
+check('third push went to the driver endpoint', pushCalls[2]?.url, SUB_ENDPOINT);
+// A 410 from the push service deletes that subscription.
+pushStatus = 410;
+r = await call('POST', '/api/jobs', { date: '2026-12-07', suburb: 'Pushville2', pay: 10 }, { 'X-Admin-PIN': 'test-pin-123' }, vapidEnv);
+const pushJob2Id = r.data.job.id;
+await sleep(300);
+r = await call('GET', '/api/push/status', undefined, { 'X-Admin-PIN': 'test-pin-123' });
+check('410 dead endpoint removed (driver sub gone, admin stays)', [r.data.drivers, r.data.admins], [0, 1]);
+globalThis.fetch = realFetch;
+// Without VAPID keys, posting a job still works — push is just skipped.
+r = await call('POST', '/api/jobs', { date: '2026-12-07', suburb: 'NoPush', pay: 5 }, { 'X-Admin-PIN': 'test-pin-123' });
+check('post job without VAPID keys -> 201, push skipped', r.status, 201);
+const noPushJobId = r.data.job.id;
+// Cleanup: test jobs + test messages + the admin subscription.
+for (const id of [pushJobId, pushJob2Id, noPushJobId]) {
+  await call('DELETE', `/api/jobs/${id}`, undefined, { 'X-Admin-PIN': 'test-pin-123' });
+}
+sqlite.prepare('DELETE FROM messages WHERE driver_id = ?').run(ghuman.id);
+await call('DELETE', '/api/push/subscribe', { endpoint: 'https://push.example.com/admin-1' });
+r = await call('GET', '/api/push/status', undefined, { 'X-Admin-PIN': 'test-pin-123' });
+check('push subscriptions clean after delete', r.data.total, 0);
 
 // Suburb suggestions (shape only — live Nominatim may be unreachable in test)
 r = await call('GET', '/api/suburbs?q=Parramatta');
