@@ -582,6 +582,37 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
     deployment built branch HEAD 3cda38c2, a docs-only commit on top
     of f3ef130b, so the live bundle includes this change — verified
     by the icon-picker markers in the served JS/CSS).
+10z. Driver profile from Admin chat (7 Dec 2026, evening — Faraz:
+    "chat mein driver ke profile icon par click karoon to uski profile
+    khule, phone number add/edit kar sakoon"). The driver's avatar in
+    the Admin chat thread header is now a tappable button — tapping it
+    opens the Edit driver profile (same form as Add Driver: Full Name,
+    Phone, Vehicle, Home Suburb, Notes) for that driver. Saving goes
+    through the existing PUT /api/drivers/:id, so the in-chat Call
+    button dials the new number straight away. The Edit-driver modal
+    moved from inside the Drivers tab to the page root, so it opens
+    from the chat header (and the Jobs tab) too, not just Drivers.
+    Gold handset beside the phone number in the profile (Faraz's
+    follow-up, same evening): in the driver profile panel header and
+    in the Edit driver form next to the Phone field, a gold (#e8b93a)
+    handset icon appears beside the number — tapping it dials that
+    driver via tel:. No icon shows when no number is saved; it appears
+    as soon as a number is typed/saved. It reuses the shared BarIcon
+    "phone" handset (same as the in-chat Call button, 10aa), so the
+    icon matches everywhere. Chat itself unchanged; no glow. Verified
+    in the new live bundle (JS index-C-gs9-tR.js, CSS
+    index-Bc1qiKNt.css — CSS hash matches the local build exactly):
+    "chat-head-avatar", "profile-call" and "View and edit" present in
+    the live JS, `.chat-head-avatar` / `.profile-call` /
+    `.phone-field-row` present in the live CSS, "+ Add a Job",
+    `post-round-btn`, "icon-picker", "Print all jobs" and
+    `head-monogram` present, zero "GNF", Worker health ok, Week One
+    still 46 jobs / $3,305 via the live API. The tap itself needs
+    Faraz's phone check — open a driver chat, tap the profile icon,
+    add/edit the phone number, and tap the gold handset beside it to
+    call.
+    Commit 53622207b0da1415da9452a2bc5fe2964ecfcba3, deployment
+    b9f564a1-52fc-4d9f-a6b5-d0fcc5200063 (all stages success).
 10aa. In-chat Call button phone icon — gold, not red (7 Dec 2026,
     evening — Faraz: "usmein na yellow color ka phone icon hai...
     ye to tumne red icon laga diya"). Root cause: both in-chat Call
