@@ -177,6 +177,33 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
     and buttons, same font sizes/weights for the same kind of text, no
     cramped or stretched rows, no overlapping or cut-off text, no
     inconsistent gaps. Black-and-gold premium look, NO glow anywhere.
+10j. Find Jobs = new jobs only; Earnings = all accepted jobs (7 Dec
+    2026, Faraz's rule): the driver Find Jobs tab lists ONLY posted
+    (unaccepted) jobs — today's open jobs in the timeline plus the other
+    open jobs below. An accepted job leaves Find Jobs at once (the board
+    API only returns status=posted; accept() also drops it from the
+    board state immediately) and shows in the driver's Earnings instead.
+    Earnings defaults to "All jobs": EVERY accepted job, all weeks,
+    grouped by week (newest first) with week totals, total earnings at
+    the top (Paid vs Still owed); a "This week" switch narrows it to
+    the selected week. The driver greeting counts today's NEW jobs on
+    Find Jobs and the driver's own accepted jobs today elsewhere.
+10k. Range tab fix (7 Dec 2026): Faraz reported Range "not working" on
+    his phone. The real broken step was the PRE-FILL: opening Range
+    pre-filled "this week so far" (Mon 7 Dec – today), but all 46 real
+    jobs are 30 Nov–6 Dec, so Range opened on 0 jobs / $0 for every
+    driver. The tab, pickers and filter logic were all fine. Fix:
+    opening Range now pre-fills the driver's most recent week WITH
+    jobs (Week One, 30 Nov–6 Dec), so the list shows at once. The Range
+    UI was also rebuilt professionally: From/To pickers + a "Show jobs"
+    button on one neat row (stacked full-width, equal widths, at
+    ≤400px), Today / This Week / This Month preset chips in a second
+    row, filtered totals in the same summary card as the other tabs,
+    same job-row table style. The pickers hold draft dates until "Show
+    jobs" is tapped (presets apply at once). The invoice period picker
+    next to Print has Day / Week / Month ONLY — no Range (Faraz's
+    correction); on the Range tab, Print prints the invoice for the
+    chosen range instead.
 10c. Admin lock (7 Dec 2026): the "Admin unlocked / Lock" bar
     (PinBar) was REMOVED from the top of the Admin panel — the lock
     lives ONLY in the profile menu (avatar, top corner → "Lock /

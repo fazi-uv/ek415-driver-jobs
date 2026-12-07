@@ -720,9 +720,21 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
 /* Driver detail date-range filter (Faraz, 7 Dec 2026 — "is date se le
    ke is date tak"): From/To pickers + quick presets, one compact row
    that wraps on narrow phones. */
-.range-filter { display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; align-items: flex-end; margin-bottom: 0.75rem; }
-.range-filter label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.8rem; font-weight: 700; color: var(--muted); flex: 1 1 9rem; }
-.range-filter input[type="date"] { min-height: 44px; }
+/* Range tab (Admin driver detail, Faraz 7 Dec 2026): From/To pickers +
+   Show button on one neat row, preset chips in a second row. On narrow
+   phones the pickers stack full-width with equal widths and the button
+   goes below them — nothing cramped, stretched or cut off at 375px. */
+.range-filter { display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 0.75rem; }
+.range-filter-row { display: flex; gap: 0.6rem; align-items: flex-end; }
+.range-filter-row label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.8rem; font-weight: 700; color: var(--muted); flex: 1 1 0; min-width: 0; }
+.range-filter-row input[type="date"] { min-height: 44px; width: 100%; }
+.range-filter-row .btn { flex: 0 0 auto; min-height: 44px; white-space: nowrap; }
+.range-presets { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; }
+@media (max-width: 400px) {
+  .range-filter-row { flex-wrap: wrap; }
+  .range-filter-row label { flex: 1 1 100%; }
+  .range-filter-row .btn { flex: 1 1 100%; }
+}
 .range-presets { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; }
 .range-presets button {
   background: var(--black-2); border: 1px solid var(--border); color: var(--gold-bright);

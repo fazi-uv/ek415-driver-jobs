@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, getDriverLogin, setDriverLogin } from '../api.js'
 import { showToast } from '../notify.js'
-import { fmtMoney, fmtDateTime, fmtDay, fmtTime12, fmtWeekRange, groupByDay, sameJSON, scrollMainToTop, sumPay, todayISO } from '../lib.js'
+import { fmtMoney, fmtDateTime, fmtDay, fmtTime12, fmtWeekRange, mondayOf, sameJSON, scrollMainToTop, sumPay, todayISO, weekEndOf } from '../lib.js'
 import LoginPanel from '../components/LoginPanel.jsx'
 import BottomBar from '../components/BottomBar.jsx'
 import { WeekPicker, BarIcon, initials } from './Admin.jsx'
 import { pushLayer, closeLayer, goBackOne } from '../history.js'
 
 // /driver — Drivers Job Portal (drivers only), layout as in screenshots
-// 08/09 (7 Dec 2026): "Find Jobs" timeline (today's jobs with a pickup →
-// drop-off timeline, Mark as Done / Accept Job), "My Earnings" (week
-// total with a Paid / Still owed split bar, today + month stats, payment
-// history), and the full-screen Contact Us chat. Clean premium dark,
-// flat gold, NO glow.
+// 08/09 (7 Dec 2026): "Find Jobs" (NEW jobs only — the open board a
+// driver can accept; an accepted job leaves Find Jobs at once and shows
+// in Earnings instead), "My Earnings" (ALL accepted jobs, all weeks by
+// default, with a This week switch — total with a Paid / Still owed
+// split bar, today + month stats, payment history), and the full-screen
+// Contact Us chat. Clean premium dark, flat gold, NO glow.
 // LOGIN FIRST: a driver enters their USER ID (the one Faraz allotted them
 // — or their name, until Faraz sets a User ID) + the personal PIN Faraz
 // gave them, and taps Sign In. The login is remembered on the phone (when
@@ -20,13 +21,15 @@ import { pushLayer, closeLayer, goBackOne } from '../history.js'
 // The PIN itself is never stored in the browser.
 // OPEN BOARD: all posted jobs show here for every driver — not filtered
 // by driver. The logged-in driver taps Accept on any open job; it leaves
-// the board and appears under their name in the Estimate tab of the Admin
-// panel (and in Admin → Jobs), with its pay. Drivers cannot edit pay or
-// any job field — Accept only. In Find Jobs, today's open jobs sit in the
-// same timeline as the driver's accepted jobs, with an Accept Job button.
+// the board (and Find Jobs) at once and appears under their name in the
+// Estimate tab of the Admin panel (and in Admin → Jobs), and in this
+// driver's Earnings — with its pay. Drivers cannot edit pay or any job
+// field — Accept only. Find Jobs shows ONLY new/open jobs: today's open
+// jobs in a timeline with an Accept Job button, plus the other open jobs
+// below. Accepted jobs are never listed here — they live in Earnings.
 // MARK AS DONE: after the drop, the driver taps "Mark as Done" on their
-// accepted job — it is marked fulfilled (one-way; only Faraz can un-mark
-// it from Admin Jobs). Faraz sees the same state in Find Jobs.
+// accepted job in Earnings — it is marked fulfilled (one-way; only Faraz
+// can un-mark it from Admin Jobs). Faraz sees the same state in Find Jobs.
 // CONTACT US: a full chat tab — the logged-in driver sees their whole
 // conversation with Faraz and sends messages from the input at the bottom.
 // Faraz replies from the Admin panel's Messages tab. One thread per driver:
@@ -60,6 +63,7 @@ export default function DriverPage() {
   const [acceptingId, setAcceptingId] = useState(null)
   const [markingId, setMarkingId] = useState(null)
   const [view, setView] = useState('mine') // 'mine' = Find Jobs, 'earnings' = My Earnings, 'contact' = message Faraz
+  const [earnScope, setEarnScope] = useState('all') // Earnings: 'all' = every accepted job, all weeks (default); 'week' = the selected week only
   const [contactText, setContactText] = useState('')
   const [sendingContact, setSendingContact] = useState(false)
   const [thread, setThread] = useState([])
@@ -328,7 +332,7 @@ export default function DriverPage() {
       setPosted((js) => js.filter((j) => j.id !== job.id))
       setAccepted((js) => [...js, updated].sort((a, b) => (a.date < b.date ? -1 : 1)))
       setAcceptedAll((js) => [...js, updated])
-      setNotice(`Accepted — ${job.suburb} ${fmtMoney(job.pay)} is now under your name in the Admin panel.`)
+      setNotice(`Accepted — ${job.suburb} ${fmtMoney(job.pay)} is now yours. Find it in Earnings.`)
     } catch (err) {
       setError(err.status === 409 ? 'That job was already accepted by someone else.' : err.message)
     } finally {
@@ -434,12 +438,18 @@ export default function DriverPage() {
   const owed = sumPay(accepted.filter((j) => j.paymentStatus === 'owed'))
 
   // --- Find Jobs timeline (screenshot 08) ---
+  // Faraz's rule (7 Dec 2026): Find Jobs shows ONLY new/open jobs — the
+  // ones a driver can still accept. An accepted job leaves Find Jobs at
+  // once (the board API only ever returns status=posted, and accept()
+  // drops it from `posted` immediately); accepted jobs live in Earnings.
   const todayAccepted = accepted.filter((j) => j.date === today)
   const todayPosted = posted.filter((j) => j.date === today)
-  const todayTimeline = [...todayAccepted, ...todayPosted].sort((a, b) => timeMinutes(a.time) - timeMinutes(b.time))
-  const todayTotal = sumPay(todayAccepted)
+  const todayTimeline = [...todayPosted].sort((a, b) => timeMinutes(a.time) - timeMinutes(b.time))
   const otherPosted = posted.filter((j) => j.date !== today)
-  const otherAcceptedGroups = groupByDay(accepted.filter((j) => j.date !== today))
+  // Greeting line: on Find Jobs it counts today's NEW jobs; on Earnings
+  // and Chat it counts the driver's own accepted jobs today.
+  const greetJobs = view === 'mine' ? todayPosted : todayAccepted
+  const greetTotal = sumPay(greetJobs)
 
   // --- Earnings (screenshot 09) ---
   const weekAccepted = acceptedAll.filter((j) => j.weekStart === week)
@@ -456,6 +466,77 @@ export default function DriverPage() {
     const allPaid = js.length > 0 && js.every((j) => j.paymentStatus === 'paid')
     const paidAt = js.map((j) => j.settledAt).filter(Boolean).sort().pop()
     return { jobs: js, total, allPaid, paidAt }
+  }
+
+  // --- Earnings scope (Faraz, 7 Dec 2026): "All jobs" is the default —
+  // EVERY accepted job, all weeks. "This week" narrows to the selected
+  // week. The hero totals follow the scope, so the top always matches
+  // the list below it.
+  const allTotal = sumPay(acceptedAll)
+  const allPaid = sumPay(acceptedAll.filter((j) => j.paymentStatus === 'paid'))
+  const allOwed = allTotal - allPaid
+  const earnTotal = earnScope === 'all' ? allTotal : weekTotal
+  const earnPaid = earnScope === 'all' ? allPaid : weekPaid
+  const earnOwed = earnScope === 'all' ? allOwed : weekOwed
+  const earnCount = earnScope === 'all' ? acceptedAll.length : weekAccepted.length
+  // All accepted jobs, grouped by week, newest week first — the list IS
+  // acceptedAll, grouped, so no accepted job can be missing.
+  const earnGroups = (() => {
+    const byWeek = new Map()
+    for (const j of acceptedAll) {
+      const ws = j.weekStart || mondayOf(j.date)
+      if (!byWeek.has(ws)) byWeek.set(ws, [])
+      byWeek.get(ws).push(j)
+    }
+    return [...byWeek.entries()]
+      .sort((a, b) => (a[0] < b[0] ? 1 : -1))
+      .map(([ws, js]) => {
+        const info = weeks.find((w) => w.weekStart === ws)
+        return {
+          weekStart: ws,
+          label: info ? info.label : `Week of ${fmtDay(ws)}`,
+          range: info ? fmtWeekRange(ws, info.weekEnd) : fmtWeekRange(ws, weekEndOf(ws)),
+          jobs: js,
+          total: sumPay(js),
+        }
+      })
+  })()
+
+  // One accepted-job row in Earnings: where (pickup → drop-off, suburb),
+  // which date + time, amount, Paid/Unpaid + Fulfilled/JNF.
+  function sortJobsNewest(list) {
+    return [...list].sort((a, b) => {
+      if (a.date !== b.date) return a.date < b.date ? 1 : -1
+      return (a.time || '').localeCompare(b.time || '')
+    })
+  }
+  function earnJobRows(list) {
+    return sortJobsNewest(list).map((j) => (
+      <li key={j.id}>
+        <span className="driver-job-when">
+          {fmtDay(j.date)}
+          {j.time ? ` · ${fmtTime12(j.time)}` : ''}
+        </span>
+        <span className="money">{fmtMoney(j.pay)}</span>
+        <span className="driver-job-route">
+          {j.pickup ? `${j.pickup} → ` : ''}
+          {j.dropoff || j.suburb}
+        </span>
+        <span className="driver-job-suburb">Suburb: {j.suburb || '—'}</span>
+        <span className="driver-job-badges">
+          {j.fulfilled ? (
+            <span className="badge fulfilled">Fulfilled</span>
+          ) : (
+            <span className="badge not-fulfilled" title="Job not fulfilled">
+              JNF
+            </span>
+          )}
+          <span className={`badge ${j.paymentStatus}`}>
+            {j.paymentStatus === 'paid' ? 'Paid' : 'Unpaid'}
+          </span>
+        </span>
+      </li>
+    ))
   }
 
   function jobStatusPill(job) {
@@ -568,8 +649,8 @@ export default function DriverPage() {
       <div>
         <p className="dash-greet">Assalamualaikum, {firstName}</p>
         <p className="dash-date">
-          Today · {fmtDay(today)} · {todayAccepted.length} job{todayAccepted.length !== 1 ? 's' : ''} ·{' '}
-          <strong className="gold">{fmtMoney(todayTotal)}</strong>
+          Today · {fmtDay(today)} · {greetJobs.length} {view === 'mine' ? 'new' : ''} job{greetJobs.length !== 1 ? 's' : ''} ·{' '}
+          <strong className="gold">{fmtMoney(greetTotal)}</strong>
         </p>
       </div>
       {error && <p className="error">{error}</p>}
@@ -601,11 +682,12 @@ export default function DriverPage() {
           <div className="section-head">
             <h3>Find Jobs</h3>
           </div>
+          <p className="muted small">Only new jobs — once you accept one, it leaves here and shows in Earnings.</p>
           <div className="stat-row" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
             <div className="stat">
-              <span>Accepted this week</span>
+              <span>New jobs this week</span>
               <strong>
-                {accepted.length} jobs · {fmtMoney(sumPay(accepted))}
+                {posted.length} jobs · {fmtMoney(sumPay(posted))}
               </strong>
             </div>
             <div className="stat">
@@ -616,7 +698,7 @@ export default function DriverPage() {
 
           <div className="timeline-jobs">
             {todayTimeline.length === 0 ? (
-              <p className="muted">No jobs today — check the open jobs below, or pick another week above.</p>
+              <p className="muted">No new jobs today — check the open jobs below, or pick another week above.</p>
             ) : (
               todayTimeline.map((job) => timelineJobCard(job))
             )}
@@ -628,27 +710,6 @@ export default function DriverPage() {
                 <h3>More open jobs</h3>
               </div>
               <div className="timeline-jobs">{otherPosted.map((job) => timelineJobCard(job))}</div>
-            </>
-          )}
-
-          {otherAcceptedGroups.length > 0 && (
-            <>
-              <div className="section-head">
-                <h3>Your other jobs this week</h3>
-              </div>
-              {otherAcceptedGroups.map((g) => (
-                <div key={g.date}>
-                  <div className="day-head">
-                    <span>{fmtDay(g.date)}</span>
-                    <span>
-                      {g.jobs.length} job{g.jobs.length !== 1 ? 's' : ''} · {fmtMoney(g.total)}
-                    </span>
-                  </div>
-                  <div className="timeline-jobs" style={{ marginTop: '0.75rem' }}>
-                    {g.jobs.map((job) => timelineJobCard(job))}
-                  </div>
-                </div>
-              ))}
             </>
           )}
         </>
@@ -667,23 +728,43 @@ export default function DriverPage() {
               </p>
             </div>
           </div>
+          <div className="jobs-view-switch" role="tablist" aria-label="Earnings scope">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={earnScope === 'all'}
+              className={earnScope === 'all' ? 'active' : ''}
+              onClick={() => setEarnScope('all')}
+            >
+              All jobs
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={earnScope === 'week'}
+              className={earnScope === 'week' ? 'active' : ''}
+              onClick={() => setEarnScope('week')}
+            >
+              This week
+            </button>
+          </div>
           <div className="card earn-hero">
             <span className="earn-hero-label">
-              This Week · {weekAccepted.length} Job{weekAccepted.length !== 1 ? 's' : ''}
+              {earnScope === 'all' ? 'All jobs' : 'This Week'} · {earnCount} Job{earnCount !== 1 ? 's' : ''}
             </span>
-            <div className="earn-hero-amount">{fmtMoney(weekTotal)}</div>
-            <div className="earn-split" role="img" aria-label={`Paid ${fmtMoney(weekPaid)}, still owed ${fmtMoney(weekOwed)}`}>
-              <span className="earn-split-paid" style={{ width: weekTotal > 0 ? `${Math.round((weekPaid / weekTotal) * 100)}%` : '0%' }} />
-              <span className="earn-split-owed" style={{ width: weekTotal > 0 ? `${Math.round((weekOwed / weekTotal) * 100)}%` : '0%' }} />
+            <div className="earn-hero-amount">{fmtMoney(earnTotal)}</div>
+            <div className="earn-split" role="img" aria-label={`Paid ${fmtMoney(earnPaid)}, still owed ${fmtMoney(earnOwed)}`}>
+              <span className="earn-split-paid" style={{ width: earnTotal > 0 ? `${Math.round((earnPaid / earnTotal) * 100)}%` : '0%' }} />
+              <span className="earn-split-owed" style={{ width: earnTotal > 0 ? `${Math.round((earnOwed / earnTotal) * 100)}%` : '0%' }} />
             </div>
             <div className="earn-legend">
               <span>
                 <span className="dot paid" aria-hidden="true" />
-                Paid <strong>{fmtMoney(weekPaid)}</strong>
+                Paid <strong>{fmtMoney(earnPaid)}</strong>
               </span>
               <span>
                 <span className="dot owed" aria-hidden="true" />
-                Still owed <strong>{fmtMoney(weekOwed)}</strong>
+                Still owed <strong>{fmtMoney(earnOwed)}</strong>
               </span>
             </div>
           </div>
@@ -699,59 +780,48 @@ export default function DriverPage() {
               <strong>{fmtMoney(sumPay(monthEarned))}</strong>
             </div>
           </div>
-          {/* All jobs in this period (Faraz, 7 Dec 2026): the driver's
-              complete job history for the shown week — every job, with
-              where it was (pickup → drop-off, suburb), which date, the
-              amount, and Paid/Unpaid + Fulfilled/JNF. Nothing is left
-              out: the list is weekAccepted itself, newest first. */}
+          {/* All accepted jobs (Faraz, 7 Dec 2026): the default "All jobs"
+              view is the driver's complete accepted history — every job,
+              grouped by week, newest first, with where it was (pickup →
+              drop-off, suburb), which date, the amount, and Paid/Unpaid +
+              Fulfilled/JNF. "This week" narrows to the selected week. */}
           <div>
             <div className="section-head">
               <h3>
-                Your jobs — {selectedWeek ? selectedWeek.label : 'this week'} · {weekAccepted.length} job
-                {weekAccepted.length !== 1 ? 's' : ''}
+                {earnScope === 'all'
+                  ? `Your jobs — all time · ${earnCount} job${earnCount !== 1 ? 's' : ''}`
+                  : `Your jobs — ${selectedWeek ? selectedWeek.label : 'this week'} · ${earnCount} job${earnCount !== 1 ? 's' : ''}`}
               </h3>
             </div>
-            {weekAccepted.length === 0 ? (
+            {earnCount === 0 ? (
               <p className="muted">No jobs in this period yet — accept an open job in Find Jobs and it shows here.</p>
+            ) : earnScope === 'all' ? (
+              earnGroups.map((g) => {
+                const gPaid = sumPay(g.jobs.filter((j) => j.paymentStatus === 'paid'))
+                return (
+                  <div key={g.weekStart} className="week-group">
+                    <div className="week-group-head">
+                      <span>
+                        {g.label} · {g.range}
+                      </span>
+                      <span className="week-group-total">
+                        {g.jobs.length} job{g.jobs.length !== 1 ? 's' : ''} · {fmtMoney(g.total)}
+                      </span>
+                      <span className="week-group-split">
+                        Paid {fmtMoney(gPaid)} · Still owed {fmtMoney(g.total - gPaid)}
+                      </span>
+                    </div>
+                    <ul className="driver-job-rows">{earnJobRows(g.jobs)}</ul>
+                  </div>
+                )
+              })
             ) : (
               <>
                 <div className="job-rows-head">
                   <span>Day · Job · Suburb</span>
                   <span>Amount</span>
                 </div>
-                <ul className="driver-job-rows">
-                  {[...weekAccepted]
-                    .sort((a, b) => {
-                      if (a.date !== b.date) return a.date < b.date ? 1 : -1
-                      return (a.time || '').localeCompare(b.time || '')
-                    })
-                    .map((j) => (
-                      <li key={j.id}>
-                        <span className="driver-job-when">
-                          {fmtDay(j.date)}
-                          {j.time ? ` · ${fmtTime12(j.time)}` : ''}
-                        </span>
-                        <span className="money">{fmtMoney(j.pay)}</span>
-                        <span className="driver-job-route">
-                          {j.pickup ? `${j.pickup} → ` : ''}
-                          {j.dropoff || j.suburb}
-                        </span>
-                        <span className="driver-job-suburb">Suburb: {j.suburb || '—'}</span>
-                        <span className="driver-job-badges">
-                          {j.fulfilled ? (
-                            <span className="badge fulfilled">Fulfilled</span>
-                          ) : (
-                            <span className="badge not-fulfilled" title="Job not fulfilled">
-                              JNF
-                            </span>
-                          )}
-                          <span className={`badge ${j.paymentStatus}`}>
-                            {j.paymentStatus === 'paid' ? 'Paid' : 'Unpaid'}
-                          </span>
-                        </span>
-                      </li>
-                    ))}
-                </ul>
+                <ul className="driver-job-rows">{earnJobRows(weekAccepted)}</ul>
               </>
             )}
           </div>

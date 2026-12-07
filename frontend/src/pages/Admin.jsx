@@ -1605,8 +1605,9 @@ export function WeekPicker({ weeks, week, onChange }) {
 // FULL-SCREEN window (in-app overlay, not a browser tab) that opens when
 // Faraz taps a driver. Top: the driver's login strip — User ID and PIN,
 // ✎ Edit / Reset PIN, auto-saving on edit, typed by Faraz, never
-// auto-generated. Below: the schedule in three tabs — TODAY / WEEK /
-// MONTH. The Week tab groups the driver's jobs BY WEEK (Week One /
+// auto-generated. Below: the schedule in four tabs — TODAY / WEEK /
+// MONTH / RANGE (Range = a From–To date filter with presets + Show
+// jobs; it pre-fills the driver's most recent week with jobs). The Week tab groups the driver's jobs BY WEEK (Week One /
 // Week Two / … with date ranges, newest first, each group headed with
 // its label + range + count + total + Paid vs Still owed); every job
 // row carries its week label. Each tab shows that period's jobs
@@ -1614,18 +1615,24 @@ export function WeekPicker({ weeks, week, onChange }) {
 // much money, and the Paid vs Still owed split; every job row carries
 // its Paid/Unpaid and Fulfilled/JNF pills. A Day / Week / Month
 // invoice picker + Print button builds a print-friendly EK415 invoice
-// for just that period. All numbers from this driver's real jobs in
+// for just that period (no Range in the picker — on the Range tab,
+// Print prints the invoice for the chosen range instead). All numbers from this driver's real jobs in
 // D1 (today = current day, week = current week Mon–Sun, month =
 // current calendar month). Week labels come from /api/weeks — the same
 // chronological "Week One" numbering the backend uses.
 function DriverPanel({ driver, jobs, weeks = [], onSaveLogin, onEdit, onDelete, onClose, online = false }) {
   const [period, setPeriod] = useState('today') // 'today' | 'week' | 'month' | 'range'
-  const [invoicePeriod, setInvoicePeriod] = useState('today') // invoice: 'today' | 'week' | 'month' | 'range'
+  const [invoicePeriod, setInvoicePeriod] = useState('today') // invoice picker: 'today' | 'week' | 'month' only — no Range (Faraz, 7 Dec 2026)
   const [invoice, setInvoice] = useState(null)
   // Custom date range (Faraz, 7 Dec 2026 — "is date se le ke is date
   // tak"): a From date and a To date filter this driver's jobs.
+  // rangeFrom/rangeTo are the APPLIED range (what the list shows);
+  // rangeFromDraft/rangeToDraft are what the pickers hold until Faraz
+  // taps "Show jobs" — typing a date never flashes a half-picked list.
   const [rangeFrom, setRangeFrom] = useState('')
   const [rangeTo, setRangeTo] = useState('')
+  const [rangeFromDraft, setRangeFromDraft] = useState('')
+  const [rangeToDraft, setRangeToDraft] = useState('')
   const total = jobs ? jobs.reduce((s, j) => s + (Number(j.pay) || 0), 0) : 0
 
   // Week labels, from the global weeks list (same numbering as the
@@ -1686,14 +1693,25 @@ function DriverPanel({ driver, jobs, weeks = [], onSaveLogin, onEdit, onDelete, 
   }, [jobs])
 
   function pickPeriod(p) {
-    // Opening Range with no dates yet pre-fills this week so far — the
-    // list shows at once, and Faraz can change either date.
+    // Opening Range with no dates yet pre-fills the driver's most recent
+    // week WITH jobs (Week One, 30 Nov–6 Dec, for the seed drivers) — the
+    // list shows at once. Pre-filling "this week so far" left Range empty
+    // whenever the current week had no jobs yet, which is why it looked
+    // broken on Faraz's phone (7 Dec 2026: the current week starts 7 Dec,
+    // all 46 real jobs are 30 Nov–6 Dec, so Range opened on 0 jobs / $0).
     if (p === 'range' && (!rangeFrom || !rangeTo)) {
-      setRangeFrom(weekStart)
-      setRangeTo(today)
+      const latest = weekGroups[0]
+      if (latest) {
+        const from = latest.weekStart
+        const to = weekEndOf(latest.weekStart)
+        setRangeFrom(from)
+        setRangeTo(to)
+        setRangeFromDraft(from)
+        setRangeToDraft(to)
+      }
     }
     setPeriod(p)
-    setInvoicePeriod(p) // the invoice defaults to the period on screen
+    if (p !== 'range') setInvoicePeriod(p) // the invoice defaults to the period on screen; the picker has no Range
   }
 
   // Print invoice for one period only: one day's jobs, one week's, one
@@ -1792,22 +1810,36 @@ function DriverPanel({ driver, jobs, weeks = [], onSaveLogin, onEdit, onDelete, 
           </div>
           {period === 'range' && (
             <div className="range-filter">
-              <label>
-                From
-                <input type="date" value={rangeFrom} onChange={(e) => setRangeFrom(e.target.value)} aria-label="From date" />
-              </label>
-              <label>
-                To
-                <input type="date" value={rangeTo} onChange={(e) => setRangeTo(e.target.value)} aria-label="To date" />
-              </label>
+              <div className="range-filter-row">
+                <label>
+                  From
+                  <input type="date" value={rangeFromDraft} onChange={(e) => setRangeFromDraft(e.target.value)} aria-label="From date" />
+                </label>
+                <label>
+                  To
+                  <input type="date" value={rangeToDraft} onChange={(e) => setRangeToDraft(e.target.value)} aria-label="To date" />
+                </label>
+                <button
+                  type="button"
+                  className="btn btn-gold"
+                  disabled={!rangeFromDraft || !rangeToDraft}
+                  title={!rangeFromDraft || !rangeToDraft ? 'Pick a From and To date first' : 'Show this driver’s jobs in the chosen range'}
+                  onClick={() => {
+                    setRangeFrom(rangeFromDraft)
+                    setRangeTo(rangeToDraft)
+                  }}
+                >
+                  Show jobs
+                </button>
+              </div>
               <div className="range-presets" role="group" aria-label="Quick ranges">
-                <button type="button" onClick={() => { setRangeFrom(today); setRangeTo(today) }}>
+                <button type="button" onClick={() => { setRangeFrom(today); setRangeTo(today); setRangeFromDraft(today); setRangeToDraft(today) }}>
                   Today
                 </button>
-                <button type="button" onClick={() => { setRangeFrom(weekStart); setRangeTo(weekEndOf(weekStart)) }}>
+                <button type="button" onClick={() => { setRangeFrom(weekStart); setRangeTo(weekEndOf(weekStart)); setRangeFromDraft(weekStart); setRangeToDraft(weekEndOf(weekStart)) }}>
                   This Week
                 </button>
-                <button type="button" onClick={() => { setRangeFrom(`${month}-01`); setRangeTo(monthEndOf(month)) }}>
+                <button type="button" onClick={() => { setRangeFrom(`${month}-01`); setRangeTo(monthEndOf(month)); setRangeFromDraft(`${month}-01`); setRangeToDraft(monthEndOf(month)) }}>
                   This Month
                 </button>
               </div>
@@ -1818,7 +1850,7 @@ function DriverPanel({ driver, jobs, weeks = [], onSaveLogin, onEdit, onDelete, 
             <strong className="period-total">{fmtMoney(periodTotal)}</strong>
             <span className="muted small">
               {current.jobs.length} job{current.jobs.length !== 1 ? 's' : ''}{' '}
-              {period === 'today' ? 'today' : period === 'week' ? 'this week' : 'this month'}
+              {period === 'today' ? 'today' : period === 'week' ? 'this week' : period === 'range' ? 'in this range' : 'this month'}
             </span>
             <div className="period-split">
               <span className="period-paid">Paid {fmtMoney(periodPaid)}</span>
@@ -1877,25 +1909,34 @@ function DriverPanel({ driver, jobs, weeks = [], onSaveLogin, onEdit, onDelete, 
       )}
       {driver.notes && <p className="muted small">Note: {driver.notes}</p>}
       <div className="invoice-row">
-        <div className="jobs-view-switch" role="group" aria-label="Invoice period">
-          {['today', 'week', 'month', 'range'].map((p) => (
-            <button
-              key={p}
-              type="button"
-              aria-pressed={invoicePeriod === p}
-              className={invoicePeriod === p ? 'active' : ''}
-              onClick={() => setInvoicePeriod(p)}
-            >
-              {p === 'today' ? 'Day' : p === 'week' ? 'Week' : p === 'month' ? 'Month' : 'Range'}
-            </button>
-          ))}
-        </div>
+        {/* The invoice period picker has Day / Week / Month only — no
+            Range (Faraz, 7 Dec 2026). On the Range tab the picker does
+            not apply: Print prints the invoice for the chosen range. */}
+        {period === 'range' ? (
+          <span className="muted small">
+            Custom range · {rangeFrom && rangeTo ? `${fmtDay(rangeFrom)} – ${fmtDay(rangeTo)}` : '—'}
+          </span>
+        ) : (
+          <div className="jobs-view-switch" role="group" aria-label="Invoice period">
+            {['today', 'week', 'month'].map((p) => (
+              <button
+                key={p}
+                type="button"
+                aria-pressed={invoicePeriod === p}
+                className={invoicePeriod === p ? 'active' : ''}
+                onClick={() => setInvoicePeriod(p)}
+              >
+                {p === 'today' ? 'Day' : p === 'week' ? 'Week' : 'Month'}
+              </button>
+            ))}
+          </div>
+        )}
         <button
           type="button"
           className="btn btn-gold btn-small"
-          disabled={invoicePeriod === 'range' && (!rangeFrom || !rangeTo)}
-          title={invoicePeriod === 'range' && (!rangeFrom || !rangeTo) ? 'Pick a From and To date first' : 'Print invoice for this period'}
-          onClick={() => setInvoice(buildInvoice(invoicePeriod))}
+          disabled={period === 'range' && (!rangeFrom || !rangeTo)}
+          title={period === 'range' && (!rangeFrom || !rangeTo) ? 'Pick a From and To date first' : 'Print invoice for this period'}
+          onClick={() => setInvoice(buildInvoice(period === 'range' ? 'range' : invoicePeriod))}
         >
           🖨 Print invoice
         </button>

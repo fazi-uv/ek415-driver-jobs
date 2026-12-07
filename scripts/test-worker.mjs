@@ -123,6 +123,12 @@ r = await call('POST', `/api/jobs/${jobId}/accept`, { driverId: 'ghuman' });
 check('accept -> 200', r.status, 200);
 check('job now accepted', r.data.job.status, 'accepted');
 check('job now under Ghuman', [r.data.job.driverId, r.data.job.driverName], ['ghuman', 'Ghuman']);
+// Find Jobs rule (Faraz, 7 Dec 2026): an accepted job leaves the open
+// board at once, and shows in that driver's accepted list (Earnings).
+r = await call('GET', '/api/jobs?week=2026-12-07&status=posted');
+check('accepted job left the open board', r.data.jobs.some((j) => j.id === jobId), false);
+r = await call('GET', '/api/jobs?status=accepted&driverId=ghuman');
+check('accepted job is in Ghuman accepted list', r.data.jobs.some((j) => j.id === jobId), true);
 r = await call('POST', `/api/jobs/${jobId}/accept`, { driverId: 'shahzaib' });
 check('accept again -> 409', r.status, 409);
 r = await call('GET', '/api/estimate?week=2026-12-07');
