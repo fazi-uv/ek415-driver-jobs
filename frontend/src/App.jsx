@@ -17,12 +17,14 @@ import { scrollMainToTop } from './lib.js'
 // ROLE SEPARATION (strict): the top bar never offers the other portal.
 // There is no Admin/Drivers switcher anywhere on a portal page — a driver
 // who is logged in sees no Admin option at all, and an admin sees no
-// driver option. Each portal has a PROFILE icon in the top corner instead:
-// it opens a side menu with that role's own options only (driver: name,
-// My Jobs, Contact Us, Log out; admin: Lock / Log out). The driver menu
-// never contains anything admin-related. The only place both options
-// appear together is the landing page — and a logged-in driver is sent
+// driver option. Each page carries its own screenshot header ("DRIVER
+// JOBS" + a gold avatar button) — the avatar opens a side menu with
+// that role's own options only (driver: name, My Jobs, Earnings,
+// Contact Us, Log out; admin: Lock / Log out). The driver menu never
+// contains anything admin-related. The only place both options appear
+// together is the landing page — and a logged-in driver is sent
 // straight to /driver from there, so they never even see the Admin card.
+// The avatar buttons dispatch 'ek415:open-menu' (App owns the drawer).
 const ROUTES = [
   { path: '/admin', label: 'Admin', Page: AdminPage },
   { path: '/driver', label: 'Drivers', Page: DriverPage },
@@ -119,6 +121,13 @@ export default function App() {
     return () => window.removeEventListener('ek415:driver-login-change', sync)
   }, [])
 
+  // The avatar button in each page's header opens the side menu.
+  useEffect(() => {
+    const open = () => setMenuOpen(true)
+    window.addEventListener('ek415:open-menu', open)
+    return () => window.removeEventListener('ek415:open-menu', open)
+  }, [])
+
   // Register the push service worker once, so a notification can arrive
   // even with the portal closed. Silent if the browser cannot do it —
   // the in-app banners still work.
@@ -144,7 +153,7 @@ export default function App() {
 
   // --- Side-menu actions (role's own options only) ---
   function driverMenuAction(view) {
-    // Switch the driver page's section (Open Jobs / My Jobs / Contact Us)
+    // Switch the driver page's section (My Jobs / Earnings / Contact Us)
     // without leaving the portal.
     window.dispatchEvent(new CustomEvent('ek415:driver-view', { detail: view }))
     setMenuOpen(false)
@@ -175,33 +184,8 @@ export default function App() {
         role={isAdminPortal ? 'admin' : driverLogin ? 'driver' : null}
         driverId={driverLogin ? driverLogin.id : null}
       />
-      <header className="topbar">
-        <button type="button" className="brand brand-btn" onClick={() => go('/')} aria-label="EK415 Driver Jobs — home">
-          <span className="brand-mark">EK415</span>
-          <span className="brand-name">Driver Jobs</span>
-        </button>
-        {!isLanding && (
-          <button
-            type="button"
-            className="profile-btn"
-            onClick={() => setMenuOpen(true)}
-            aria-label={isDriverPortal ? 'Driver profile menu' : 'Admin profile menu'}
-            title="Profile"
-          >
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-              <circle cx="12" cy="8" r="4" fill="currentColor" />
-              <path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            </svg>
-          </button>
-        )}
-      </header>
       <main>
         {isLanding ? <Landing go={go} /> : <Page />}
-        {!isLanding && (
-          <footer className="footer">
-            EK415 Driver Jobs · Admin posts jobs, drivers accept them, Estimate shows what is owed.
-          </footer>
-        )}
       </main>
 
       {/* Driver side menu: the driver's own things only — never anything
@@ -215,6 +199,9 @@ export default function App() {
         >
           <button type="button" className="drawer-item" onClick={() => driverMenuAction('mine')}>
             My Jobs
+          </button>
+          <button type="button" className="drawer-item" onClick={() => driverMenuAction('earnings')}>
+            My Earnings
           </button>
           <button type="button" className="drawer-item" onClick={() => driverMenuAction('contact')}>
             Contact Us

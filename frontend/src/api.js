@@ -144,6 +144,10 @@ export const api = {
   // Job fulfillment (admin only): mark an accepted job fulfilled or not.
   setFulfilled: (id, fulfilled) =>
     request(`/api/jobs/${id}/fulfill`, { method: 'POST', body: { fulfilled }, pin: true }).then((d) => d.job),
+  // Driver "Mark as Done": a driver marks their OWN accepted job fulfilled
+  // (one-way — only Faraz can un-mark it from the Admin Jobs tab).
+  fulfillJobDriver: (id, driverId) =>
+    request(`/api/jobs/${id}/fulfill-driver`, { method: 'POST', body: { driverId } }).then((d) => d.job),
   settleDriver: (driverId) =>
     request(`/api/drivers/${driverId}/settle`, { method: 'POST', body: {}, pin: true }),
 

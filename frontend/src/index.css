@@ -1,33 +1,32 @@
-/* EK415 Driver Jobs — black & gold theme (matches the current Estimate Portal).
-   Mobile-first: readable at 375px, suburb names never truncate.
-   Admin and Drivers share the black-and-gold family but stay visually
-   distinct: Admin is the dense management view (tabs, tables, gold accents);
-   Drivers is the simple one-handed job board (big cards, big Accept buttons). */
+/* EK415 Driver Jobs — clean premium dark look, exactly as in the
+   screenshots Faraz shortlisted (7 Dec 2026). Flat dark surfaces,
+   thin subtle borders, flat gold — NO glow anywhere: no gold halos
+   behind the page, no text shadows, no glowing box shadows. The
+   screenshots are the design source of truth; this file implements
+   them as-is. Mobile-first, readable at 375px.
+
+   Layout rules that stay: the PAGE never scrolls — the app is one
+   stable viewport tall (svh) and only <main> scrolls internally;
+   the bottom bar stays fixed at the bottom. */
 
 :root {
-  --black: #0c0906;
-  --black-2: #14100b;
-  --black-3: #1e1812;
-  --gold: #d4a017;
+  --black: #0b0b0c;
+  --black-2: #101013;
+  --black-3: #17171a;
+  --field: #1c1c1f;
+  --gold: #e8b93a;
   --gold-bright: #f0c040;
-  --gold-soft: #8a6d1f;
-  --text: #f5efe2;
-  --muted: #a89a7d;
-  --danger: #e0655f;
-  --ok: #7fc97f;
-  --border: #3a2f1d;
-  --radius: 10px;
+  --gold-soft: #8a7320;
+  --text: #f4f4f2;
+  --muted: #9a9aa0;
+  --danger: #ef6a5a;
+  --ok: #4ade80;
+  --border: #2a2a2e;
+  --radius: 16px;
 }
 
 * { box-sizing: border-box; }
 
-/* --- Stable shell (browser-only app): the PAGE never scrolls. The app
-   is exactly one viewport tall (stable svh units, so the mobile browser
-   chrome showing/hiding never resizes it) and only <main> scrolls
-   internally, with a stable scrollbar gutter — so front panels never
-   move, shake or shift when the content inside them scrolls. The top bar
-   and the fixed bottom bar stay put; the footer scrolls with the content
-   inside <main>. */
 html { height: 100%; scrollbar-gutter: stable; }
 
 body {
@@ -41,15 +40,6 @@ body {
   font-size: 16px;
   line-height: 1.45;
   -webkit-text-size-adjust: 100%;
-  /* Strong gold glow, fixed behind everything — the frosted glass panels
-     blur over this, which is what makes the glass read as glass. This is
-     the design's glow: bright gold halos top-left and bottom-right, plus
-     a soft centre wash, so nothing on the page reads flat/dry. */
-  background-image:
-    radial-gradient(640px 420px at 12% -5%, rgba(240, 192, 64, 0.22), transparent 62%),
-    radial-gradient(520px 520px at 92% 108%, rgba(240, 192, 64, 0.16), transparent 62%),
-    radial-gradient(700px 500px at 50% 45%, rgba(240, 192, 64, 0.06), transparent 65%);
-  background-attachment: fixed;
 }
 
 a { color: var(--gold-bright); }
@@ -57,11 +47,11 @@ a { color: var(--gold-bright); }
 .muted { color: var(--muted); }
 .small { font-size: 0.85rem; }
 
-h2 { margin: 0 0 0.25rem; font-size: 1.5rem; color: var(--gold-bright); text-shadow: 0 0 18px rgba(240, 192, 64, 0.35); }
-h3 { margin: 0 0 0.75rem; font-size: 1.1rem; color: var(--gold-bright); text-shadow: 0 0 14px rgba(240, 192, 64, 0.28); }
+h2 { margin: 0 0 0.25rem; font-size: 1.5rem; color: var(--text); }
+h3 { margin: 0 0 0.75rem; font-size: 1.1rem; color: var(--text); }
 p { margin: 0.25rem 0 0.75rem; }
 
-/* --- Section eyebrow: what this view is, at a glance --- */
+/* --- Section eyebrow --- */
 .eyebrow {
   margin: 0;
   font-size: 0.75rem;
@@ -70,22 +60,138 @@ p { margin: 0.25rem 0 0.75rem; }
   text-transform: uppercase;
   color: var(--gold);
 }
-/* Admin is the management view: gold-ruled sections, dense tables. */
-.page-admin .card { border-color: var(--gold-soft); }
-.page-admin h3 { border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; }
-/* Drivers is the simple board: roomy cards, one big action per job. */
-.page-driver .job-card { padding: 1rem; }
-.page-driver h2 { color: var(--text); }
-.page-driver .eyebrow { color: var(--gold-bright); }
 
-/* --- Admin tabs: one section at a time, scrollable on phones --- */
+/* --- App shell: one stable viewport tall, <main> scrolls inside --- */
+.app { height: 100svh; display: flex; flex-direction: column; min-height: 0; }
+
+main {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 1rem 1rem 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+@media (min-width: 720px) { main { max-width: 720px; } }
+.page { display: flex; flex-direction: column; gap: 1rem; padding-bottom: 0.5rem; }
+
+/* --- Screen header (screenshots): "DRIVER JOBS" gold + avatar,
+   or a back button + title. The avatar opens the profile menu. --- */
+.screen-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.screen-head-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--gold);
+  text-transform: uppercase;
+}
+.screen-head-title.plain {
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text);
+  font-size: 1.35rem;
+}
+.screen-head-sub { margin: 0.1rem 0 0; color: var(--muted); font-size: 0.95rem; }
+.back-btn {
+  width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%;
+  border: 1px solid var(--border); background: var(--black-3);
+  color: var(--text); font-size: 1.1rem; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.avatar {
+  width: 44px; height: 44px; flex-shrink: 0; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--gold); color: #111; font-weight: 800; font-size: 1rem;
+  border: none; cursor: pointer; font-family: inherit;
+}
+.avatar.sm { width: 40px; height: 40px; font-size: 0.85rem; }
+.avatar.lg { width: 64px; height: 64px; font-size: 1.3rem; }
+.avatar.static { cursor: default; }
+
+/* --- Cards: flat dark surface, thin border, no shadow --- */
+.card {
+  background: var(--black-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem;
+}
+.card.gold-border { border-color: var(--gold); }
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+@media (max-width: 720px) { .two-col { grid-template-columns: 1fr; } }
+
+/* --- Buttons / inputs --- */
+.btn {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.55rem 1rem;
+  font-size: 0.95rem;
+  cursor: pointer;
+  background: var(--black-3);
+  color: var(--text);
+  transition: transform 0.15s ease, filter 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+.btn:active { transform: scale(0.98); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-gold { background: var(--gold); border-color: var(--gold); color: #111; font-weight: 700; }
+.btn-gold:hover, .btn-gold:focus-visible { filter: brightness(1.06); outline: none; }
+.btn-outline { background: transparent; border-color: var(--gold-soft); color: var(--gold-bright); }
+.btn-ghost { background: var(--black-3); border-color: transparent; color: var(--muted); }
+.btn-danger { background: transparent; border-color: var(--danger); color: var(--danger); }
+.btn-small { padding: 0.35rem 0.7rem; font-size: 0.85rem; }
+.btn-big { min-height: 48px; padding: 0.7rem 1.3rem; font-size: 1.05rem; }
+
+input, select, textarea {
+  width: 100%;
+  background: var(--field);
+  color: var(--text);
+  border: 1px solid #2e2e33;
+  border-radius: 12px;
+  padding: 0.6rem 0.75rem;
+  font-size: 1rem;
+  min-height: 48px;
+  transition: border-color 0.2s ease;
+}
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--gold); }
+input[type='date'], input[type='time'] { color-scheme: dark; }
+label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+label input, label select, label textarea { font-size: 1rem; font-weight: 400; letter-spacing: 0; text-transform: none; }
+
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+.form-grid .span-2 { grid-column: span 2; }
+@media (max-width: 520px) {
+  .form-grid { grid-template-columns: 1fr; }
+  .form-grid .span-2 { grid-column: span 1; }
+}
+.form-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.75rem; flex-wrap: wrap; }
+.job-form fieldset { border: none; padding: 0; margin: 0 0 0.75rem; }
+.field-label { display: block; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.35rem; }
+.job-row-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; font-weight: 700; color: var(--gold-bright); }
+
+.error { color: #ff9d97; background: rgba(224, 101, 95, 0.12); border: 1px solid rgba(224, 101, 95, 0.4); border-radius: 8px; padding: 0.6rem 0.8rem; }
+.notice { color: var(--ok); background: rgba(74, 222, 128, 0.08); border: 1px solid rgba(74, 222, 128, 0.35); border-radius: 8px; padding: 0.6rem 0.8rem; }
+
+/* --- PIN bar (admin gate inside the page head) --- */
+.pin-bar { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.pin-bar label { flex-direction: row; align-items: center; }
+.pin-bar input { width: 180px; }
+.pin-ok { color: var(--ok); font-weight: 700; }
+
+/* --- Tabs (desktop top row; hidden on phones — bottom bar takes over) --- */
 .tab-bar { display: flex; gap: 0.5rem; overflow-x: auto; padding-bottom: 0.25rem; scrollbar-width: none; }
 .tab-bar::-webkit-scrollbar { display: none; }
 .tab {
   flex: 0 0 auto;
-  background: rgba(255, 255, 255, 0.04);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: var(--black-3);
   border: 1px solid var(--border);
   border-radius: 999px;
   padding: 0.6rem 1.15rem;
@@ -96,156 +202,21 @@ p { margin: 0.25rem 0 0.75rem; }
   transition: transform 0.15s ease, background 0.2s ease, border-color 0.2s ease;
 }
 .tab:active { transform: scale(0.97); }
-.tab.active { background: var(--gold); border-color: var(--gold); color: #0c0906; font-weight: 700; box-shadow: 0 0 16px rgba(240, 192, 64, 0.45), 0 4px 14px rgba(0, 0, 0, 0.4); }
+.tab.active { background: var(--gold); border-color: var(--gold); color: #111; font-weight: 700; }
 
-/* --- Embedded estimate inside Admin: clearly its own section --- */
+/* --- Embedded estimate inside Admin --- */
 .estimate-embed { border-top: 2px solid var(--gold); padding-top: 1rem; display: flex; flex-direction: column; gap: 1rem; }
 
-/* --- Driver login card: the first thing on the board --- */
+/* --- Driver login card --- */
 .login-card { border-color: var(--gold-soft); }
 .login-state { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
-.login-form h3 { border: 0; padding: 0; }
-
-/* --- Top bar --- */
-.topbar {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.6rem 1rem;
-  /* Premium glass header: frosted, translucent, gold hairline below. */
-  background: rgba(12, 9, 6, 0.72);
-  backdrop-filter: blur(16px) saturate(1.2);
-  -webkit-backdrop-filter: blur(16px) saturate(1.2);
-  border-bottom: 1px solid rgba(240, 192, 64, 0.35);
-  box-shadow: 0 4px 24px rgba(240, 192, 64, 0.10);
-  flex-wrap: wrap;
-}
-.brand { display: flex; align-items: baseline; gap: 0.5rem; white-space: nowrap; }
-/* The brand is a button (goes home) — reset button chrome, keep the look. */
-.brand-btn { background: none; border: none; padding: 0; cursor: pointer; font: inherit; }
-.brand-mark {
-  background: var(--gold);
-  color: #0c0906;
-  font-weight: 800;
-  letter-spacing: 0.05em;
-  padding: 0.15rem 0.5rem;
-  border-radius: 6px;
-  font-size: 0.95rem;
-  box-shadow: 0 0 14px rgba(240, 192, 64, 0.5);
-}
-.brand-name { font-weight: 700; color: var(--text); }
-
-/* The app shell: one stable viewport tall, top bar + scrolling content. */
-.app { height: 100svh; display: flex; flex-direction: column; min-height: 0; }
-
-main {
-  flex: 1 1 auto;
-  min-height: 0;
-  width: 100%;
-  max-width: 980px;
-  margin: 0 auto;
-  padding: 1rem;
-  overflow-y: auto;
-  overflow-x: hidden;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-}
-.page { display: flex; flex-direction: column; gap: 1rem; }
-.page-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
-.footer { text-align: center; color: var(--muted); font-size: 0.85rem; padding: 1.5rem 1rem 2rem; }
-
-/* --- Cards / layout --- */
-.card {
-  /* Premium glass card: frosted translucent surface, soft blur, subtle
-     gold-tinted border, gentle shadow. Text stays crisp on top. */
-  background: rgba(22, 16, 11, 0.55);
-  backdrop-filter: blur(18px) saturate(1.25);
-  -webkit-backdrop-filter: blur(18px) saturate(1.25);
-  border: 1px solid rgba(240, 192, 64, 0.35);
-  border-radius: 16px;
-  padding: 1rem;
-  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45), 0 0 24px rgba(240, 192, 64, 0.14), inset 0 0 0 1px rgba(240, 192, 64, 0.07);
-  transition: border-color 0.25s ease, box-shadow 0.25s ease;
-}
-.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
-@media (max-width: 720px) { .two-col { grid-template-columns: 1fr; } }
-
-/* --- Buttons / inputs --- */
-.btn {
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 0.55rem 1rem;
-  font-size: 0.95rem;
-  cursor: pointer;
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--text);
-  /* Smooth, buttery press: a soft scale on tap, no jump. */
-  transition: transform 0.15s ease, filter 0.2s ease, border-color 0.2s ease, background 0.2s ease;
-}
-.btn:active { transform: scale(0.98); }
-.btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.btn-gold { background: var(--gold); border-color: var(--gold); color: #0c0906; font-weight: 700; box-shadow: 0 6px 24px rgba(240, 192, 64, 0.45), 0 0 18px rgba(240, 192, 64, 0.35); }
-.btn-gold:hover, .btn-gold:focus-visible { filter: brightness(1.08); outline: none; }
-.btn-outline { background: transparent; border-color: var(--gold-soft); color: var(--gold-bright); }
-.btn-ghost { background: rgba(255, 255, 255, 0.04); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-color: transparent; color: var(--muted); }
-.btn-danger { background: transparent; border-color: var(--danger); color: var(--danger); }
-.btn-small { padding: 0.35rem 0.7rem; font-size: 0.85rem; }
-/* Big one-handed targets (driver Accept / Enter): 48px tall minimum. */
-.btn-big { min-height: 48px; padding: 0.7rem 1.3rem; font-size: 1.05rem; }
-
-input, select, textarea {
-  width: 100%;
-  background: rgba(0, 0, 0, 0.45);
-  color: var(--text);
-  border: 1px solid rgba(240, 192, 64, 0.22);
-  border-radius: 10px;
-  padding: 0.6rem 0.7rem;
-  font-size: 1rem;
-  /* Every field the same height — text, date, time, number and select
-     all render at 48px, so no field looks taller or shorter than the next. */
-  min-height: 48px;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-input:focus, select:focus, textarea:focus {
-  outline: none;
-  border-color: var(--gold-bright);
-  box-shadow: 0 0 0 3px rgba(240, 192, 64, 0.15);
-}
-input:focus, select:focus { outline: 2px solid var(--gold); outline-offset: 0; border-color: var(--gold); }
-input[type='date'], input[type='time'] { color-scheme: dark; }
-label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; color: var(--muted); }
-
-.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
-.form-grid .span-2 { grid-column: span 2; }
-@media (max-width: 520px) {
-  .form-grid { grid-template-columns: 1fr; }
-  .form-grid .span-2 { grid-column: span 1; }
-}
-.form-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.75rem; flex-wrap: wrap; }
-.job-form fieldset { border: 1px solid var(--border); border-radius: var(--radius); padding: 0.75rem; margin: 0 0 0.75rem; }
-.job-row-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; font-weight: 700; color: var(--gold-bright); }
-
-.error { color: #ff9d97; background: rgba(224, 101, 95, 0.12); border: 1px solid rgba(224, 101, 95, 0.4); border-radius: 8px; padding: 0.6rem 0.8rem; }
-.notice { color: var(--ok); background: rgba(127, 201, 127, 0.08); border: 1px solid rgba(127, 201, 127, 0.35); border-radius: 8px; padding: 0.6rem 0.8rem; }
-
-/* --- PIN bar --- */
-.pin-bar { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
-.pin-bar label { flex-direction: row; align-items: center; }
-.pin-bar input { width: 180px; }
-.pin-ok { color: var(--ok); font-weight: 700; }
 
 /* --- Week picker --- */
 .week-picker { display: flex; gap: 0.5rem; flex-wrap: wrap; }
 .week-tab {
-  background: rgba(255, 255, 255, 0.04);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: var(--black-3);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: 12px;
   padding: 0.5rem 0.8rem;
   color: var(--text);
   cursor: pointer;
@@ -257,167 +228,95 @@ label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; c
 .week-tab:active { transform: scale(0.97); }
 .week-tab .week-label { font-weight: 700; color: var(--gold-bright); }
 .week-tab .week-range { font-size: 0.8rem; color: var(--muted); }
-.week-tab.active { border-color: var(--gold); background: var(--black-3); box-shadow: 0 0 0 1px var(--gold), 0 0 16px rgba(240, 192, 64, 0.35); }
+.week-tab.active { border-color: var(--gold); background: var(--black-2); }
 
-/* --- Header totals --- */
+/* --- Stat cards (screenshot: 2-col grid, big white values) --- */
 .stat-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.75rem; }
 @media (max-width: 720px) { .stat-row { grid-template-columns: repeat(2, 1fr); } }
-.stat { background: rgba(22, 16, 11, 0.55); backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2); border: 1px solid rgba(240, 192, 64, 0.32); border-radius: 16px; padding: 0.75rem; display: flex; flex-direction: column; gap: 0.2rem; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), 0 0 18px rgba(240, 192, 64, 0.12); }
-.stat span { font-size: 0.85rem; color: var(--muted); }
-.stat strong { font-size: 1.25rem; }
-.stat strong.gold { font-size: 1.4rem; }
+.stat {
+  background: var(--black-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+.stat span { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.stat strong { font-size: 1.35rem; }
+.stat strong.gold { font-size: 1.35rem; color: var(--gold-bright); }
+.stat small { color: var(--muted); font-size: 0.8rem; }
+.stat.gold-border { border-color: var(--gold); }
+.stat.gold-border strong { color: var(--gold-bright); }
 
 /* --- Search --- */
 .search-row { display: flex; gap: 0.5rem; }
 .search-row input { flex: 1; }
 
-/* --- Driver lists / tables --- */
-.driver-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
-.driver-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; }
-.driver-list li:last-child { border-bottom: 0; padding-bottom: 0; }
-.row-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
-
-.driver-card { margin-bottom: 1rem; }
-.driver-head { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.5rem; }
-.driver-name { background: none; border: none; padding: 0; font-size: 1.15rem; font-weight: 700; color: var(--gold-bright); cursor: pointer; text-align: left; }
-.driver-name:hover { text-decoration: underline; }
-.driver-totals { margin-left: auto; font-size: 0.95rem; }
-@media (max-width: 520px) { .driver-totals { margin-left: 0; width: 100%; } }
-
+/* --- Day groups + tables (Estimate + driver week views) --- */
 .day-group { margin-top: 0.75rem; }
 .day-head {
   display: flex; justify-content: space-between; gap: 0.5rem;
-  background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border); border-bottom: 0;
+  background: var(--black-2); border: 1px solid var(--border); border-bottom: 0;
   border-radius: 8px 8px 0 0; padding: 0.45rem 0.7rem; font-weight: 700; font-size: 0.9rem;
 }
 .day-head span:last-child { color: var(--gold-bright); white-space: nowrap; }
 
 .jobs-table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
 .jobs-table th, .jobs-table td { border: 1px solid var(--border); padding: 0.5rem 0.6rem; text-align: left; vertical-align: top; }
-.jobs-table th { background: var(--black-3); color: var(--muted); font-size: 0.85rem; }
+.jobs-table th { background: var(--black-2); color: var(--muted); font-size: 0.85rem; }
 .jobs-table .money { white-space: nowrap; font-weight: 700; text-align: right; }
 .jobs-table .time { white-space: nowrap; }
-/* Wide tables scroll inside their card on phones — the page itself never
-   scrolls sideways. */
 .table-scroll { overflow-x: auto; max-width: 100%; }
-.jobs-table td.wrap {
-  /* Suburb names must never truncate on mobile — wrap freely. */
-  overflow-wrap: anywhere;
-  word-break: normal;
-  min-width: 0;
-}
+.jobs-table td.wrap { overflow-wrap: anywhere; word-break: normal; min-width: 0; }
 @media (max-width: 520px) {
   .jobs-table { font-size: 0.9rem; }
   .jobs-table th, .jobs-table td { padding: 0.45rem 0.4rem; }
 }
 
-.badge { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.8rem; font-weight: 700; text-transform: capitalize; }
-.badge.posted { background: rgba(240, 192, 64, 0.15); color: var(--gold-bright); border: 1px solid var(--gold-soft); }
-.badge.accepted { background: rgba(127, 201, 127, 0.12); color: var(--ok); border: 1px solid rgba(127, 201, 127, 0.4); }
-.badge.owed { background: rgba(224, 101, 95, 0.12); color: #ff9d97; border: 1px solid rgba(224, 101, 95, 0.4); }
-.badge.paid { background: rgba(127, 201, 127, 0.12); color: var(--ok); border: 1px solid rgba(127, 201, 127, 0.4); }
+.money { font-weight: 700; }
+.money.big { font-size: 1.4rem; font-weight: 800; color: var(--gold-bright); }
+
+/* --- Status pills (screenshot: outline pills, uppercase) --- */
+.badge { display: inline-block; padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; border: 1px solid transparent; }
+.badge.posted { background: transparent; color: var(--gold-bright); border-color: var(--gold); }
+.badge.accepted { background: transparent; color: var(--ok); border-color: var(--ok); }
+.badge.owed { background: transparent; color: var(--gold-bright); border-color: var(--gold); }
+.badge.paid { background: transparent; color: var(--ok); border-color: var(--ok); }
 .badge-btn { cursor: pointer; font-family: inherit; }
 .badge-btn:hover { filter: brightness(1.25); }
-/* Job fulfillment — the driver's My Jobs status, always one of the two,
-   never blank. Exact wording, no capitalisation change. */
-.badge.fulfilled { background: rgba(127, 201, 127, 0.12); color: var(--ok); border: 1px solid rgba(127, 201, 127, 0.4); text-transform: none; }
-.badge.not-fulfilled { background: rgba(240, 192, 64, 0.15); color: var(--gold-bright); border: 1px solid var(--gold-soft); text-transform: none; white-space: nowrap; }
+.badge.fulfilled { background: transparent; color: var(--ok); border-color: var(--ok); text-transform: none; }
+.badge.not-fulfilled { background: transparent; color: var(--danger); border-color: var(--danger); text-transform: none; white-space: nowrap; }
 
-/* Fulfillment switch in the Admin Jobs tab: two options in front of each
-   accepted job, the current one highlighted. "Job fulfilled" goes green,
-   "GNF" (Job not fulfilled) goes red — the state reads at a glance. */
-.fulfill-switch { display: flex; flex-direction: column; align-items: flex-start; gap: 0.3rem; margin-top: 0.45rem; }
-.fulfill-opt {
+/* Fulfillment + PAY pill switches (Admin Jobs cards, screenshot 10):
+   one dark pill holding two options; the current one is filled. */
+.pill-switch { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; background: var(--black-2); }
+.pill-opt {
+  background: transparent; border: none; border-radius: 999px;
+  color: var(--muted); font-size: 0.8rem; font-weight: 700;
+  padding: 0.45rem 0.8rem; cursor: pointer; white-space: nowrap;
+  font-family: inherit;
+}
+.pill-opt.gnf-on { background: var(--danger); color: #fff; }
+.pill-opt.fulfilled-on { background: var(--ok); color: #111; }
+.pill-opt.paid-on { background: var(--ok); color: #111; }
+.pill-opt.unpaid-on { background: var(--gold); color: #111; }
+/* Legacy class names (same switches, kept for the table-era markup). */
+.fulfill-switch, .pay-switch { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 0.3rem; margin-top: 0.45rem; }
+.fulfill-opt, .pay-opt {
   background: transparent; border: 1px solid var(--border); border-radius: 999px;
   color: var(--muted); font-size: 0.8rem; font-weight: 700;
   padding: 0.35rem 0.65rem; cursor: pointer; white-space: nowrap;
   font-family: inherit;
 }
 .fulfill-opt.gnf-on { background: var(--danger); border-color: var(--danger); color: #fff; }
-.fulfill-opt.fulfilled-on { background: var(--ok); border-color: var(--ok); color: #0c0906; }
+.fulfill-opt.fulfilled-on { background: var(--ok); border-color: var(--ok); color: #111; }
+.pay-opt.paid-on { background: var(--ok); border-color: var(--ok); color: #111; }
+.pay-opt.unpaid-on { background: var(--gold); border-color: var(--gold); color: #111; }
 
-/* PAY switch in the Admin Jobs tab: same shape as the FULFIL switch.
-   "Paid" goes green, "Unpaid" goes gold. Auto-saves on tap. */
-.pay-switch { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 0.3rem; margin-top: 0.3rem; vertical-align: top; }
-.pay-opt {
-  background: transparent; border: 1px solid var(--border); border-radius: 999px;
-  color: var(--muted); font-size: 0.8rem; font-weight: 700;
-  padding: 0.35rem 0.65rem; cursor: pointer; white-space: nowrap;
-  font-family: inherit;
-}
-.pay-opt.paid-on { background: var(--ok); border-color: var(--ok); color: #0c0906; }
-.pay-opt.unpaid-on { background: var(--gold); border-color: var(--gold); color: #0c0906; }
-
-/* --- Driver portal job cards --- */
-.driver-pick { max-width: 420px; }
-.job-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.75rem; }
-.job-card {
-  display: flex; justify-content: space-between; gap: 1rem; align-items: center;
-  border: 1px solid rgba(240, 192, 64, 0.35); border-radius: 16px; padding: 0.8rem;
-  background: rgba(22, 16, 11, 0.55);
-  backdrop-filter: blur(14px) saturate(1.2);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), 0 0 18px rgba(240, 192, 64, 0.12);
-}
-.job-card-main { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; align-items: flex-start; }
-.job-card-main .suburb { font-size: 1.05rem; overflow-wrap: anywhere; }
-.job-card-side { display: flex; flex-direction: column; align-items: flex-end; gap: 0.5rem; flex-shrink: 0; }
-.money.big { font-size: 1.4rem; font-weight: 800; color: var(--gold-bright); }
-@media (max-width: 520px) {
-  .job-card { flex-wrap: wrap; }
-  .job-card-side { flex-direction: row; width: 100%; justify-content: space-between; align-items: center; }
-  .job-card-side .btn-big { flex: 1; }
-  .login-form .btn-big { width: 100%; }
-}
-
-/* --- Suburb auto-suggestion ---
-   The dropdown must ALWAYS be visible above everything else on the page:
-   solid (not translucent) background so it never washes out, z-index
-   above the bottom bar (40) and top bar (20), and a gold glow border.
-   The box lifts its own stacking context while focused so no card,
-   fieldset or grid can paint over the list. */
-.suburb-box { position: relative; }
-.suburb-box:focus-within { z-index: 45; }
-.suburb-list {
-  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 80;
-  list-style: none; margin: 0; padding: 0;
-  background: #1e1812;
-  border: 1px solid var(--gold-bright); border-radius: 8px;
-  max-height: 220px; overflow-y: auto; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7), 0 0 20px rgba(240, 192, 64, 0.3);
-}
-.suburb-list li { padding: 0.6rem 0.75rem; cursor: pointer; overflow-wrap: anywhere; }
-.suburb-list li.active, .suburb-list li:hover { background: rgba(212, 160, 23, 0.2); }
-.suburb-list li.searching { color: var(--muted); cursor: default; font-style: italic; }
-
-/* --- Modal --- */
-.modal-backdrop {
-  position: fixed; inset: 0; z-index: 50;
-  background: rgba(0, 0, 0, 0.7);
-  display: flex; align-items: flex-start; justify-content: center;
-  padding: 1rem; overflow-y: auto;
-}
-.modal { background: rgba(22, 16, 11, 0.88); backdrop-filter: blur(20px) saturate(1.2); -webkit-backdrop-filter: blur(20px) saturate(1.2); border: 1px solid rgba(240, 192, 64, 0.25); border-radius: 16px; padding: 1.25rem; width: 100%; max-width: 640px; margin-top: 2rem; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6); }
-
-/* --- Phones (375px): nav fits, nothing scrolls sideways --- */
-@media (max-width: 560px) {
-  main { padding: 0.75rem; }
-  .topbar { padding: 0.5rem 0.75rem; gap: 0.5rem; }
-  .brand-name { display: none; }
-  .switcher { gap: 0.25rem; }
-  .nav-btn { padding: 0.45rem 0.7rem; font-size: 0.9rem; min-height: 40px; }
-  h2 { font-size: 1.3rem; }
-  .card { padding: 0.85rem; }
-  .stat-row { gap: 0.5rem; }
-  .stat strong { font-size: 1.1rem; }
-  .stat strong.gold { font-size: 1.25rem; }
-  .driver-totals { font-size: 0.9rem; }
-}
-
-/* --- Mobile bottom bar: fixed navigation for Admin + Drivers ---
-   STUCK: fixed to the bottom with a compositor layer (translateZ(0)) so
-   scrolling, tab switches and badge changes never move, shift or bounce
-   it. Glass: frosted translucent, gold hairline on top. ALIGNED: every
-   item is the same size, evenly spaced, labels centred on one line. */
+/* --- Mobile bottom bar: icons + labels, Post (+) raised in the centre.
+   Fixed at the bottom; on phones the top tab row hides and this takes
+   over section switching. --- */
 .bottombar {
   display: none;
   position: fixed;
@@ -426,360 +325,103 @@ label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; c
   bottom: 0;
   z-index: 40;
   height: calc(64px + env(safe-area-inset-bottom));
-  padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
-  background: rgba(12, 9, 6, 0.8);
-  backdrop-filter: blur(18px) saturate(1.2);
-  -webkit-backdrop-filter: blur(18px) saturate(1.2);
-  border-top: 1px solid rgba(240, 192, 64, 0.2);
-  box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.45);
+  padding: 6px 8px calc(8px + env(safe-area-inset-bottom));
+  background: #101012;
+  border-top: 1px solid var(--border);
   transform: translateZ(0);
-  will-change: transform;
   box-sizing: border-box;
 }
-.bottombar-inner { display: flex; gap: 0.4rem; max-width: 980px; margin: 0 auto; height: 100%; }
+.bottombar-inner { display: flex; gap: 0.25rem; max-width: 480px; margin: 0 auto; height: 100%; align-items: stretch; }
 .bottombar button {
   flex: 1 1 0;
   min-width: 0;
-  height: 48px;
-  min-height: 48px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  color: var(--muted);
-  font-size: 0.95rem;
-  cursor: pointer;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
-}
-.bottombar button.active { background: var(--gold); border-color: var(--gold); color: #0c0906; font-weight: 700; box-shadow: 0 0 16px rgba(240, 192, 64, 0.45); }
-
-@media (max-width: 720px) {
-  /* Phones: the bottom bar takes over section switching; the top tab row
-     hides so the screen stays clean. Content gets bottom room so the bar
-     never covers text or buttons. */
-  .bottombar { display: block; }
-  .page-admin .tab-bar, .page-driver .tab-bar { display: none; }
-  main { padding-bottom: calc(64px + 2rem + env(safe-area-inset-bottom)); }
-  .footer { padding-bottom: calc(64px + 2rem + env(safe-area-inset-bottom)); }
-  /* Five admin sections share the bar — slightly smaller labels fit. */
-  .bottombar button { font-size: 0.85rem; }
-}
-
-/* --- Landing page: just two big options, nothing else --- */
-.landing { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 3rem 1rem 1rem; gap: 0.5rem; }
-.landing-title { margin: 0.25rem 0 1.25rem; font-size: 2rem; color: var(--text); }
-.landing-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; width: 100%; max-width: 560px; }
-.landing-card {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.5rem;
-  min-height: 160px;
   justify-content: center;
-  background: rgba(22, 16, 11, 0.55);
-  backdrop-filter: blur(18px) saturate(1.25);
-  -webkit-backdrop-filter: blur(18px) saturate(1.25);
-  border: 2px solid rgba(240, 192, 64, 0.35);
-  border-radius: 16px;
-  color: var(--text);
-  cursor: pointer;
-  padding: 1.25rem 1rem;
-  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
-  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
-}
-.landing-card:hover, .landing-card:focus-visible { border-color: var(--gold-bright); outline: none; transform: translateY(-2px); }
-.landing-card-title { font-size: 1.6rem; font-weight: 800; color: var(--gold-bright); }
-.landing-card-sub { font-size: 0.9rem; color: var(--muted); line-height: 1.4; }
-@media (max-width: 560px) {
-  .landing { padding-top: 2rem; }
-  .landing-choices { grid-template-columns: 1fr; }
-  .landing-card { min-height: 120px; }
-}
-
-/* --- Driver PIN box: the PIN control in front of every driver row --- */
-.pin-box {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
-  padding: 0.6rem 0.75rem;
-  background: rgba(0, 0, 0, 0.35);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-}
-.pin-current { font-size: 0.95rem; }
-.pin-current strong { font-size: 1.05rem; letter-spacing: 0.05em; }
-.pin-box input { width: 8rem; flex: 0 1 auto; }
-@media (max-width: 560px) {
-  .pin-box input { flex: 1 1 100%; width: 100%; }
-}
-
-
-/* --- Unread badge (Messages tab + bottom bar + driver rows) --- */
-.tab-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.25rem;
-  height: 1.25rem;
-  padding: 0 0.3rem;
-  margin-left: 0.35rem;
-  background: var(--gold);
-  color: #0c0906;
-  border-radius: 999px;
+  gap: 2px;
+  background: none;
+  border: none;
+  color: var(--muted);
   font-size: 0.75rem;
-  font-weight: 800;
-  line-height: 1;
-  vertical-align: middle;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  position: relative;
 }
+.bottombar button svg { width: 22px; height: 22px; }
+.bottombar button.active { color: var(--gold-bright); }
 .bottombar .tab-badge {
-  /* Absolute inside the bottom-bar button so a badge appearing never
-     shifts the label or reflows the bar. */
   position: absolute;
-  top: 2px;
-  right: 4px;
+  top: 0;
+  right: calc(50% - 22px);
   min-width: 1.1rem;
   height: 1.1rem;
   font-size: 0.7rem;
   margin-left: 0;
 }
-
-/* --- Phones (375px): every form field EQUAL — same width, same height,
-   one clean single column, same spacing everywhere. Covers the Post Job
-   form (date, time, pickup, drop-off, suburb, pay, note), the add-driver
-   form, the driver login, the admin PIN gate, the chat input and the PIN
-   boxes. No field wider or narrower than the others, no uneven gaps. --- */
-@media (max-width: 560px) {
-  /* PIN gate: label, input and button each take the full row. */
-  .pin-bar { flex-direction: column; align-items: stretch; }
-  .pin-bar label { flex-direction: column; align-items: flex-start; }
-  .pin-bar input { width: 100%; }
-  .pin-bar .btn { width: 100%; min-height: 48px; }
-  /* PIN box per driver: input full width, Set/Clear share the row evenly. */
-  .pin-box .btn { flex: 1; min-height: 44px; }
-  /* Form buttons: full width, stacked, same size. */
-  .form-actions { flex-direction: column; align-items: stretch; }
-  .form-actions .btn { width: 100%; min-height: 48px; }
-  /* Chat input + search: the button matches the 48px field height. */
-  .chat-input .btn { min-height: 48px; }
-  .search-row .btn { min-height: 48px; }
-  /* Login form buttons already full width; keep the state row even. */
-  .login-state .btn { min-height: 48px; }
-}
-
-/* --- Admin page-head actions (sound toggle + PIN bar) --- */
-.page-head-actions { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
-
-/* --- Chat (Driver Contact Us + Admin Messages thread) --- */
-.chat-list { list-style: none; margin: 0 0 1rem; padding: 0; display: flex; flex-direction: column; gap: 0.6rem; }
-.chat-msg {
-  display: flex;
+/* Round Post (+) button: full 48px gold circle, dark ring, raised. */
+.post-round-btn {
+  background: none !important;
+  border: none !important;
+  overflow: visible !important;
   flex-direction: column;
-  gap: 0.15rem;
-  max-width: 85%;
-  padding: 0.6rem 0.8rem;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.05);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border: 1px solid var(--border);
+  gap: 2px;
+  align-self: stretch;
 }
-.chat-msg.me { align-self: flex-end; background: rgba(212, 160, 23, 0.28); border-color: var(--gold); }
-.chat-msg.them { align-self: flex-start; }
-.chat-who { font-size: 0.75rem; font-weight: 800; color: var(--gold-bright); }
-.chat-body { overflow-wrap: anywhere; white-space: pre-wrap; }
-.chat-time { font-size: 0.75rem; color: var(--muted); }
-/* Read receipt under the driver's own messages: "Sent" until Faraz opens
-   the thread, then "View". Small text below the bubble. */
-.chat-status { font-size: 0.7rem; color: var(--muted); text-align: right; }
-.chat-input { display: flex; gap: 0.5rem; }
-.chat-input input { flex: 1; min-width: 0; }
-.chat-view-head { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem; }
+.post-round {
+  width: 48px; height: 48px; aspect-ratio: 1 / 1;
+  margin-top: -24px;
+  border-radius: 50%;
+  border: 3px solid #0b0b0c;
+  background: var(--gold);
+  color: #111;
+  font-size: 24px; font-weight: 800; line-height: 1;
+  display: flex; align-items: center; justify-content: center;
+}
+.post-round-label { color: var(--gold-bright); font-size: 0.75rem; font-weight: 700; }
 
-/* --- Messages driver list (all drivers, tap one to open the chat) --- */
-.thread-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
-.thread-item {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0.15rem;
-  width: 100%;
-  text-align: left;
-  background: rgba(255, 255, 255, 0.04);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  color: var(--text);
-  cursor: pointer;
-  padding: 0.75rem 0.9rem;
-  transition: border-color 0.2s ease, transform 0.15s ease;
-}
-.thread-item:active { transform: scale(0.99); }
-.thread-item:hover, .thread-item:focus-visible { border-color: var(--gold-bright); outline: none; }
-.thread-name { display: flex; align-items: center; gap: 0.4rem; }
-.thread-last { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-/* --- Profile icon + side menu (drawer) ---
-   The top corner of every portal page has a round profile icon instead of
-   a portal switcher — role separation is strict: a logged-in driver sees
-   NO Admin option anywhere. The icon opens a slide-in glass drawer with
-   that role's own options only (driver: name, My Jobs, Contact Us, Log
-   out; admin: Lock / Log out). */
-.profile-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  min-height: 44px;
-  flex-shrink: 0;
-  border-radius: 999px;
-  border: 1px solid rgba(240, 192, 64, 0.4);
-  background: rgba(22, 16, 11, 0.6);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  color: var(--gold-bright);
-  cursor: pointer;
-  transition: border-color 0.2s ease, transform 0.15s ease;
-}
-.profile-btn:hover, .profile-btn:focus-visible { border-color: var(--gold-bright); outline: none; }
-.profile-btn:active { transform: scale(0.95); }
-.drawer-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  background: rgba(0, 0, 0, 0.65);
-}
-.drawer {
-  position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 61;
-  width: min(320px, 86vw);
-  background: rgba(22, 16, 11, 0.88);
-  backdrop-filter: blur(22px) saturate(1.25);
-  -webkit-backdrop-filter: blur(22px) saturate(1.25);
-  border-left: 1px solid rgba(240, 192, 64, 0.25);
-  box-shadow: -12px 0 40px rgba(0, 0, 0, 0.6);
-  padding: 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  transform: translateZ(0);
-  animation: drawer-in 0.22s ease-out;
-}
-@keyframes drawer-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
-.drawer-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; }
-.drawer-body { display: flex; flex-direction: column; gap: 0.5rem; }
-.drawer-item {
-  display: flex;
-  align-items: center;
-  min-height: 48px;
-  width: 100%;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  color: var(--text);
-  font-size: 1rem;
-  font-weight: 700;
-  cursor: pointer;
-  padding: 0.7rem 0.9rem;
-  text-align: left;
-  font-family: inherit;
-  transition: border-color 0.2s ease, transform 0.15s ease;
-}
-.drawer-item:hover, .drawer-item:focus-visible { border-color: var(--gold-bright); outline: none; }
-.drawer-item:active { transform: scale(0.99); }
-.drawer-item.danger { color: var(--danger); border-color: rgba(224, 101, 95, 0.5); }
-
-/* --- Full-screen Contact Us chat (driver) ---
-   Tapping Contact Us opens the chat FULL SCREEN, above the bottom menu
-   bar (z-index 50 > the bar's 40) and above the top bar, with its own
-   header and Back button. The message list scrolls; the input stays
-   pinned at the bottom. The page behind is scroll-locked while open. */
-.chat-fullscreen {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding: calc(0.75rem + env(safe-area-inset-top)) 1rem calc(0.75rem + env(safe-area-inset-bottom));
-  background: rgba(12, 9, 6, 0.97);
-  backdrop-filter: blur(22px) saturate(1.25);
-  -webkit-backdrop-filter: blur(22px) saturate(1.25);
-  animation: view-in 0.25s ease-out;
-}
-.chat-fullscreen-head { display: flex; align-items: center; gap: 0.75rem; }
-.chat-fullscreen-title { display: flex; flex-direction: column; gap: 0; }
-.chat-fullscreen-note { margin: 0; }
-.chat-fullscreen-list { flex: 1; overflow-y: auto; margin: 0; }
-.chat-fullscreen-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 0.75rem; margin-top: 2rem; }
-.chat-fullscreen .chat-input { flex-shrink: 0; }
-
-/* --- Smooth view changes: sections fade/slide in gently when a tab or
-   view changes, and new data arriving never jumps or flickers (polls
-   only update state when the data actually changed — see the pages). */
-.page-admin > section, .page-driver > section, .page-admin > .card, .page-driver > .card {
-  animation: view-in 0.25s ease-out;
-}
-@keyframes view-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
-@media (prefers-reduced-motion: reduce) {
-  .page-admin > section, .page-driver > section, .page-admin > .card, .page-driver > .card,
-  .drawer, .chat-fullscreen { animation: none; }
-  .btn, .tab, .week-tab, .drawer-item, .thread-item, .landing-card { transition: none; }
+@media (max-width: 720px) {
+  .bottombar { display: block; }
+  .page-admin .tab-bar, .page-driver .tab-bar { display: none; }
+  main { padding-bottom: calc(64px + 2rem + env(safe-area-inset-bottom)); }
 }
 
-/* --- Login screen (design screen 00) ---
-   EK415 branding at the top (gold EK monogram, EK415, tagline), a clean
-   panel below it, and NO note text under Sign In. Admin/Driver switch;
-   both sides show User ID + PIN. */
+/* --- Login screen (screenshot 02): gold EK monogram, EK415, tagline,
+   Admin/Driver switch, User ID + PIN, Remember me + Forgot PIN?,
+   gold Sign In button. No note under Sign In. --- */
 .login { display: flex; flex-direction: column; gap: 1rem; width: 100%; max-width: 420px; margin: 0 auto; }
 .landing .login { margin-top: 1rem; }
-.login-hero { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; text-align: center; }
+.landing { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 2rem 1rem 1rem; gap: 0.5rem; }
+.login-hero { display: flex; flex-direction: column; align-items: center; gap: 0.4rem; text-align: center; }
 .login-monogram {
-  width: 54px; height: 54px; border-radius: 50%;
+  width: 64px; height: 64px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
-  background: linear-gradient(180deg, #eec95f, #c9a227);
-  color: #0c0c0e; font-weight: 800; font-size: 1.25rem; letter-spacing: 0.02em;
-  box-shadow: 0 0 28px rgba(240, 192, 64, 0.6), 0 6px 20px rgba(0, 0, 0, 0.5);
+  background: var(--gold);
+  color: #111; font-weight: 800; font-size: 1.4rem; letter-spacing: 0.02em;
 }
-.login-brand { font-size: 1.2rem; font-weight: 800; letter-spacing: 0.14em; color: var(--text); }
-.login-tagline { font-size: 0.9rem; color: var(--muted); }
+.login-brand { font-size: 1.35rem; font-weight: 800; letter-spacing: 0.14em; color: var(--text); }
+.login-tagline { font-size: 0.85rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
 .login-panel {
-  background: rgba(22, 16, 11, 0.55);
-  backdrop-filter: blur(18px) saturate(1.25);
-  -webkit-backdrop-filter: blur(18px) saturate(1.25);
-  border: 1px solid rgba(240, 192, 64, 0.35);
-  border-radius: 16px;
+  background: var(--black-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
   padding: 1rem;
-  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45), 0 0 24px rgba(240, 192, 64, 0.14);
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
 }
-.login-compact .login-panel { background: transparent; border: none; box-shadow: none; padding: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.login-compact .login-panel { background: transparent; border: none; padding: 0; }
 .login-compact { max-width: none; }
 .role-switch {
   display: flex; gap: 0.25rem; padding: 0.25rem;
-  background: rgba(0, 0, 0, 0.35); border: 1px solid var(--border); border-radius: 999px;
+  background: var(--black-2); border: 1px solid var(--border); border-radius: 999px;
 }
 .role-switch button {
   flex: 1; min-height: 44px; border: none; border-radius: 999px; cursor: pointer;
   background: transparent; color: var(--muted); font-size: 1rem; font-weight: 700; font-family: inherit;
 }
-.role-switch button.active { background: var(--gold); color: #0c0906; }
+.role-switch button.active { background: var(--gold); color: #111; }
 .login-grid { grid-template-columns: 1fr; }
 .pin-field { position: relative; display: flex; align-items: center; }
 .pin-field input { flex: 1; min-width: 0; padding-right: 4.5rem; }
@@ -788,76 +430,101 @@ label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; c
   background: none; border: none; cursor: pointer;
   color: var(--gold-bright); font-size: 0.85rem; font-weight: 700; font-family: inherit;
   min-height: 36px; padding: 0 0.5rem;
+  text-transform: uppercase; letter-spacing: 0.05em;
 }
 .login-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
-/* Remember me: ONE line — checkbox + label side by side. The global
-   `label` rule sets flex-direction: column and the global `input` rule
-   sets min-height: 48px, which used to stack the checkbox above the
-   label and stretch it 48px tall. Both are overridden here. */
-.remember { display: flex; flex-direction: row; align-items: center; gap: 0.45rem; font-size: 0.9rem; color: var(--text); cursor: pointer; }
+.remember { display: flex; flex-direction: row; align-items: center; gap: 0.45rem; font-size: 0.9rem; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--text); cursor: pointer; }
 .remember input { width: 18px; height: 18px; min-height: 0; flex: 0 0 auto; accent-color: var(--gold); }
 .link-gold { background: none; border: none; cursor: pointer; color: var(--gold-bright); font-size: 0.9rem; font-weight: 700; font-family: inherit; padding: 0.25rem 0; }
 .login-hint { margin: 0; }
 .login-submit { width: 100%; }
-
-/* --- Round Post (+) button in the bottom bar (design) ---
-   A full 48px gold circle with a dark ring, raised above the bar, with
-   the gold "Post" label beneath it. NOT half-round. The button itself is
-   transparent and lets the circle overflow — nothing else in the bar
-   moves when it appears. */
-.post-round-btn {
-  background: none !important;
-  border: none !important;
-  overflow: visible !important;
-  flex-direction: column;
-  gap: 2px;
-  height: auto !important;
-  align-self: stretch;
+/* Gold dot at the right end of the User ID field (screenshot 02):
+   filled gold while the field has a value, an empty gold ring while
+   it is blank. */
+.userid-dot {
+  position: absolute; right: 0.9rem; top: 50%; transform: translateY(-50%);
+  width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid var(--gold); background: transparent; pointer-events: none;
 }
-.post-round {
-  width: 48px; height: 48px; aspect-ratio: 1 / 1;
-  margin-top: -22px;
-  border-radius: 50%;
-  border: 3px solid #0c0c0e;
-  background: linear-gradient(180deg, #eec95f, #c9a227);
-  color: #0c0c0e;
-  font-size: 22px; font-weight: 800; line-height: 1;
-  display: flex; align-items: center; justify-content: center;
-  box-shadow: 0 0 22px rgba(240, 192, 64, 0.55), 0 6px 18px rgba(0, 0, 0, 0.55);
-}
-.post-round-label { color: var(--gold-bright); font-size: 0.8rem; font-weight: 700; }
-.post-round-btn.active .post-round { box-shadow: 0 0 0 2px var(--gold-bright), 0 6px 18px rgba(0, 0, 0, 0.55); }
+.userid-dot.filled { background: var(--gold); }
 
-/* --- Dashboard (Admin Home tab, design screen 01) --- */
+/* --- Dashboard (screenshot 01/03): greeting, stat grid, actions,
+   recent jobs with avatar initials + OWED/PAID pills. --- */
 .dash { display: flex; flex-direction: column; gap: 1rem; }
-.dash-greet { font-size: 1.25rem; font-weight: 800; color: var(--gold-bright); margin: 0; }
+.dash-greet { font-size: 1.4rem; font-weight: 800; color: var(--text); margin: 0; }
+.dash-date { color: var(--muted); margin: 0; }
 .dash-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-.recent-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.6rem; }
-.recent-list li { display: flex; align-items: center; gap: 0.6rem; }
+.dash-actions .btn { flex: 1; min-height: 52px; font-size: 1rem; }
+.section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.75rem; }
+.section-head h3 { margin: 0; font-size: 1.15rem; }
+.see-all { background: none; border: none; cursor: pointer; color: var(--gold-bright); font-size: 0.95rem; font-weight: 700; font-family: inherit; padding: 0; }
+.recent-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+.recent-job {
+  display: flex; align-items: center; gap: 0.75rem;
+  background: var(--black-2); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 0.85rem;
+}
 .recent-ava {
-  width: 36px; height: 36px; flex-shrink: 0; border-radius: 50%;
+  width: 44px; height: 44px; flex-shrink: 0; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
-  background: rgba(212, 160, 23, 0.2); border: 1px solid var(--gold-soft);
-  color: var(--gold-bright); font-size: 0.8rem; font-weight: 800;
+  background: var(--gold); color: #111; font-size: 0.9rem; font-weight: 800;
 }
 .recent-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.recent-main strong { font-size: 1rem; }
 .recent-main .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-side { display: flex; flex-direction: column; align-items: flex-end; gap: 0.3rem; flex-shrink: 0; }
+.recent-side .money { font-size: 1.15rem; }
 .week-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
 @media (max-width: 520px) { .week-cards { grid-template-columns: 1fr; } }
 .week-card {
   display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem;
   width: 100%; text-align: left; cursor: pointer; font-family: inherit;
-  background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border); border-radius: 12px;
+  background: var(--black-2); border: 1px solid var(--border); border-radius: 12px;
   color: var(--text); padding: 0.75rem 0.9rem;
 }
 .week-card:hover, .week-card:focus-visible { border-color: var(--gold-bright); outline: none; }
 .week-card-label { font-weight: 800; }
 .week-card strong { font-size: 1.2rem; }
 
-/* --- Drivers tab: expandable driver rows + panels (design screen 02) --- */
+/* --- Weeks tab (screenshot 06): month total card + week cards with
+   date range, jobs, drivers and a progress bar. --- */
+.weeks-list { display: flex; flex-direction: column; gap: 0.75rem; }
+.week-total-card { border-color: var(--gold); }
+.week-total-card .week-total-label { font-size: 0.8rem; font-weight: 800; letter-spacing: 0.1em; color: var(--gold-bright); text-transform: uppercase; }
+.week-total-card .week-total-amount { font-size: 2.2rem; font-weight: 800; line-height: 1.1; }
+.week-total-card .week-total-meta { color: var(--muted); }
+.week-item {
+  display: flex; flex-direction: column; gap: 0.4rem;
+  width: 100%; text-align: left; cursor: pointer; font-family: inherit;
+  background: var(--black-3); border: 1px solid var(--border); border-radius: var(--radius);
+  color: var(--text); padding: 0.9rem;
+}
+.week-item.current { border-color: var(--gold); }
+.week-item-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
+.week-item-head strong { font-size: 1.15rem; }
+.week-item-head .money { font-size: 1.25rem; color: var(--gold-bright); }
+.current-pill {
+  font-size: 0.7rem; font-weight: 800; letter-spacing: 0.08em;
+  color: var(--gold-bright); border: 1px solid var(--gold);
+  border-radius: 999px; padding: 0.15rem 0.5rem; text-transform: uppercase;
+}
+.week-item-meta { color: var(--muted); font-size: 0.95rem; }
+.week-progress { height: 8px; border-radius: 999px; background: var(--black-2); border: 1px solid var(--border); overflow: hidden; }
+.week-progress-fill { height: 100%; background: var(--gold); border-radius: 999px; }
+
+/* --- Chips (driver chips in Post a Job, suburb chips in Add Driver) --- */
+.chip-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.chip {
+  background: var(--black-3); border: 1px solid var(--border); border-radius: 999px;
+  color: var(--text); font-size: 0.95rem; font-weight: 600;
+  padding: 0.6rem 1rem; min-height: 44px; cursor: pointer; font-family: inherit;
+}
+.chip.active { background: var(--gold); border-color: var(--gold); color: #111; font-weight: 700; }
+
+/* --- Drivers tab: search, expandable driver rows + panels --- */
 .driver-search { width: 100%; margin-bottom: 0.75rem; }
 .driver-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
-.driver-list > li { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: rgba(255, 255, 255, 0.03); }
+.driver-list > li { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--black-3); }
 .driver-list > li.open { border-color: var(--gold-soft); }
 .driver-head {
   display: flex; align-items: center; gap: 0.6rem; width: 100%;
@@ -867,14 +534,18 @@ label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; c
 .driver-ava {
   width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
-  background: rgba(212, 160, 23, 0.2); border: 1px solid var(--gold-soft);
-  color: var(--gold-bright); font-size: 0.85rem; font-weight: 800;
+  background: var(--gold); color: #111; font-size: 0.85rem; font-weight: 800;
 }
 .driver-head-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .driver-head-main .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .driver-chev { color: var(--gold-bright); font-size: 0.9rem; }
+.row-actions { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.driver-card { margin-bottom: 1rem; }
+.driver-name { background: none; border: none; padding: 0; font-size: 1.15rem; font-weight: 700; color: var(--gold-bright); cursor: pointer; text-align: left; }
+.driver-name:hover { text-decoration: underline; }
+.driver-totals { margin-left: auto; font-size: 0.95rem; }
+@media (max-width: 520px) { .driver-totals { margin-left: 0; width: 100%; } }
 
-/* Driver panel: name + login strip + jobs covered + Weekly/Daily sections. */
 .driver-panel { display: flex; flex-direction: column; gap: 0.75rem; padding: 0.25rem 0.9rem 0.9rem; border-top: 1px solid var(--border); }
 .driver-panel-head { display: flex; flex-direction: column; gap: 0.1rem; padding-top: 0.75rem; }
 .driver-covered { margin: 0; }
@@ -882,7 +553,7 @@ label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; c
   border: 1px solid var(--gold-soft);
   border-radius: 12px;
   padding: 0.75rem;
-  background: rgba(0, 0, 0, 0.35);
+  background: var(--black-2);
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
@@ -890,7 +561,7 @@ label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; c
 .login-strip-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .login-strip-head > span { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold-bright); }
 .login-strip label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.9rem; color: var(--muted); }
-.login-strip input[readonly] { background: rgba(255, 255, 255, 0.03); color: var(--text); }
+.login-strip input[readonly] { background: var(--black-3); color: var(--text); }
 .login-strip .saved-flash { color: var(--ok); font-size: 0.85rem; font-weight: 700; white-space: nowrap; }
 .driver-job-sections { display: flex; flex-direction: column; gap: 1rem; }
 .driver-job-section h4 { margin: 0 0 0.5rem; font-size: 0.95rem; color: var(--gold-bright); }
@@ -904,34 +575,12 @@ label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; c
 .driver-job-rows li {
   display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;
   padding: 0.45rem 0.6rem; border: 1px solid var(--border); border-radius: 10px;
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--black-2);
 }
-/* --- Portal hero (shared by /driver and /admin): the SAME new-design
-   header everywhere — gold EK monogram, EK415, tagline — so a remembered
-   login never lands on a different-looking old page. --- */
-.portal-hero {
-  display: flex; flex-direction: column; align-items: center; gap: 0.35rem;
-  text-align: center; padding: 0.5rem 0 0.25rem;
-}
-.portal-hero .login-monogram { width: 48px; height: 48px; font-size: 1.1rem; }
-.portal-hero-name { font-size: 1.15rem; font-weight: 800; letter-spacing: 0.14em; color: var(--text); }
-.portal-hero-tag { font-size: 0.9rem; color: var(--muted); }
-.portal-hero-who { font-size: 0.95rem; color: var(--gold-bright); font-weight: 700; }
+.driver-job-route { flex: 1; min-width: 8rem; overflow-wrap: anywhere; }
+.driver-job-badges { display: flex; gap: 0.3rem; flex-wrap: wrap; }
 
-/* --- Jobs tab: All Jobs / Drivers Jobs switch (pill switch, like the
-   login role switch) --- */
-.jobs-view-switch {
-  display: flex; gap: 0.25rem; padding: 0.25rem; margin-bottom: 0.75rem;
-  background: rgba(0, 0, 0, 0.35); border: 1px solid var(--border); border-radius: 999px;
-}
-.jobs-view-switch button {
-  flex: 1; min-height: 44px; border: none; border-radius: 999px; cursor: pointer;
-  background: transparent; color: var(--muted); font-size: 1rem; font-weight: 700; font-family: inherit;
-}
-.jobs-view-switch button.active { background: var(--gold); color: #0c0906; box-shadow: 0 0 16px rgba(240, 192, 64, 0.45); }
-
-/* --- Driver pay summary (Daily / Weekly / Monthly) inside a driver's
-   panel: three glowing stat chips — jobs count + pay for each period. --- */
+/* Driver pay summary (Daily / Weekly / Monthly) inside a panel. */
 .pay-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
 @media (max-width: 520px) { .pay-summary { grid-template-columns: 1fr; } }
 .pay-summary .stat { padding: 0.6rem; }
@@ -939,21 +588,319 @@ label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; c
 .pay-summary .stat strong { font-size: 1.05rem; }
 .pay-summary .stat small { color: var(--muted); font-size: 0.8rem; }
 
-/* --- Drivers Jobs list inside the Jobs tab: totals beside each driver's
-   name (the rows reuse the Drivers tab's .driver-list styles). --- */
+/* Jobs tab: All Jobs / Drivers Jobs switch. */
+.jobs-view-switch {
+  display: flex; gap: 0.25rem; padding: 0.25rem; margin-bottom: 0.75rem;
+  background: var(--black-2); border: 1px solid var(--border); border-radius: 999px;
+}
+.jobs-view-switch button {
+  flex: 1; min-height: 44px; border: none; border-radius: 999px; cursor: pointer;
+  background: transparent; color: var(--muted); font-size: 1rem; font-weight: 700; font-family: inherit;
+}
+.jobs-view-switch button.active { background: var(--gold); color: #111; }
 .jobs-driver-total { text-align: right; font-size: 0.9rem; white-space: nowrap; }
 .jobs-driver-total strong { color: var(--gold-bright); }
 
-.driver-job-route { flex: 1; min-width: 8rem; overflow-wrap: anywhere; }
-.driver-job-badges { display: flex; gap: 0.3rem; flex-wrap: wrap; }
+/* --- Admin Jobs cards (screenshot 10): avatar + name + $; time · route;
+   FULFIL pill switch; PAY pill switch. --- */
+.admin-job-cards { display: flex; flex-direction: column; gap: 0.75rem; }
+.admin-job-card {
+  background: var(--black-2); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 0.9rem; display: flex; flex-direction: column; gap: 0.7rem;
+}
+.admin-job-head { display: flex; align-items: center; gap: 0.75rem; }
+.admin-job-head .driver-ava { width: 44px; height: 44px; }
+.admin-job-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.admin-job-name strong { font-size: 1.05rem; }
+.admin-job-name .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-job-head .money { font-size: 1.2rem; }
+.admin-job-switch { display: flex; align-items: center; gap: 0.75rem; }
+.admin-job-switch > span { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.1em; color: var(--muted); text-transform: uppercase; width: 3.5rem; flex-shrink: 0; }
 
-/* --- Notifications: top-of-screen banners, pop-ups and prompt ---------
-   The in-app banner is the fallback that works everywhere — even where
-   real push cannot (iPhone browser without the Home Screen install,
-   permission denied). Web Push (service worker) is the extra layer for
-   a closed/locked phone. Banners are gold-bordered frosted glass, like
-   the rest of the design, and sit above the content (sticky, so the
-   admin pop-up stays at the top of the screen on whatever tab is open). */
+/* --- Driver timeline job cards (screenshot 08): time + status pill + $;
+   gold-dot timeline (pickup → drop-off); Mark as Done / Accept Job. --- */
+.timeline-jobs { display: flex; flex-direction: column; gap: 0.75rem; }
+.timeline-job {
+  background: var(--black-3); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 0.9rem; display: flex; flex-direction: column; gap: 0.75rem;
+}
+.timeline-job-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.timeline-job-time { font-weight: 800; font-size: 1.05rem; }
+.timeline-job-head .money { font-size: 1.2rem; }
+.status-pill {
+  display: inline-block; padding: 0.2rem 0.65rem; border-radius: 999px;
+  font-size: 0.7rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+  border: 1px solid transparent;
+}
+.status-pill.in-progress { color: var(--danger); border-color: var(--danger); }
+.status-pill.upcoming { color: var(--gold-bright); border-color: var(--gold); }
+.status-pill.fulfilled { color: var(--ok); border-color: var(--ok); }
+.timeline { display: flex; flex-direction: column; }
+.timeline-stop { display: flex; gap: 0.75rem; }
+.timeline-dot-col { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; padding-top: 0.35rem; }
+.timeline-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--gold); flex-shrink: 0; }
+.timeline-dot.hollow { background: var(--black-3); border: 2px solid var(--gold); }
+.timeline-line { width: 2px; flex: 1; min-height: 1.25rem; background: #3a3a3f; }
+.timeline-stop-main { padding-bottom: 0.9rem; min-width: 0; }
+.timeline-stop:last-child .timeline-stop-main { padding-bottom: 0; }
+.timeline-stop-main strong { display: block; font-size: 1.05rem; overflow-wrap: anywhere; }
+.timeline-stop-main .muted { font-size: 0.9rem; }
+.timeline-job .btn { width: 100%; min-height: 52px; }
+.timeline-job-foot { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+
+/* --- Earnings (screenshot 09): week hero card, split paid/owed bar,
+   today/month stats, payment history. --- */
+.earn-hero { border-color: var(--gold); display: flex; flex-direction: column; gap: 0.6rem; }
+.earn-hero-label { font-size: 0.8rem; font-weight: 800; letter-spacing: 0.1em; color: var(--gold-bright); text-transform: uppercase; }
+.earn-hero-amount { font-size: 2.2rem; font-weight: 800; line-height: 1.1; }
+.earn-split { height: 12px; border-radius: 999px; overflow: hidden; display: flex; background: var(--black-2); border: 1px solid var(--border); }
+.earn-split-paid { background: var(--ok); height: 100%; }
+.earn-split-owed { background: var(--gold); height: 100%; }
+.earn-legend { display: flex; gap: 1rem; flex-wrap: wrap; color: var(--muted); font-size: 0.95rem; }
+.earn-legend .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 0.35rem; }
+.earn-legend .dot.paid { background: var(--ok); }
+.earn-legend .dot.owed { background: var(--gold); }
+.earn-legend strong { color: var(--text); }
+.pay-history { display: flex; flex-direction: column; gap: 0.75rem; }
+.history-row {
+  display: flex; align-items: center; gap: 0.75rem;
+  background: var(--black-2); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 0.85rem;
+}
+.history-row-main { flex: 1; min-width: 0; }
+.history-row-main strong { display: block; font-size: 1rem; }
+.history-row-main .muted { font-size: 0.9rem; }
+.history-row-side { display: flex; flex-direction: column; align-items: flex-end; gap: 0.3rem; flex-shrink: 0; }
+.history-row-side .money { font-size: 1.15rem; }
+
+/* --- Suburb auto-suggestion (screenshot 05): solid dark list, gold
+   border, name bold + meta grey on each row. --- */
+.suburb-box { position: relative; }
+.suburb-box:focus-within { z-index: 45; }
+.suburb-list {
+  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 80;
+  list-style: none; margin: 0; padding: 0;
+  background: #1e1e22;
+  border: 1px solid var(--gold); border-radius: 12px;
+  max-height: 220px; overflow-y: auto;
+}
+.suburb-list li { padding: 0.7rem 0.8rem; cursor: pointer; overflow-wrap: anywhere; border-bottom: 1px solid var(--border); }
+.suburb-list li:last-child { border-bottom: 0; }
+.suburb-list li.active, .suburb-list li:hover { background: rgba(232, 185, 58, 0.12); }
+.suburb-list li.searching { color: var(--muted); cursor: default; font-style: italic; }
+
+/* --- Modal --- */
+.modal-backdrop {
+  position: fixed; inset: 0; z-index: 50;
+  background: rgba(0, 0, 0, 0.7);
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: 1rem; overflow-y: auto;
+}
+.modal { background: var(--black-3); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.25rem; width: 100%; max-width: 640px; margin-top: 2rem; }
+
+/* --- Phones (375px): every form field EQUAL — same width, same height,
+   one clean single column. --- */
+@media (max-width: 560px) {
+  main { padding: 0.75rem 0.75rem 0; }
+  h2 { font-size: 1.3rem; }
+  .card { padding: 0.85rem; }
+  .stat-row { gap: 0.5rem; }
+  .stat strong { font-size: 1.1rem; }
+  .stat strong.gold { font-size: 1.25rem; }
+  .pin-bar { flex-direction: column; align-items: stretch; }
+  .pin-bar label { flex-direction: column; align-items: flex-start; }
+  .pin-bar input { width: 100%; }
+  .pin-bar .btn { width: 100%; min-height: 48px; }
+  .form-actions { flex-direction: column; align-items: stretch; }
+  .form-actions .btn { width: 100%; min-height: 48px; }
+  .chat-input .btn { min-height: 48px; }
+  .search-row .btn { min-height: 48px; }
+  .login-state .btn { min-height: 48px; }
+  .dash-actions { flex-direction: row; }
+}
+
+/* --- Unread badge --- */
+.tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.3rem;
+  margin-left: 0.35rem;
+  background: var(--gold);
+  color: #111;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+/* --- Chat (screenshot 07): gold admin bubbles + grey driver bubbles,
+   times + ticks, TODAY pill, round gold send button. --- */
+.chat-list { list-style: none; margin: 0 0 1rem; padding: 0; display: flex; flex-direction: column; gap: 0.6rem; }
+.chat-day-pill {
+  align-self: center;
+  background: var(--black-2); border: 1px solid var(--border); color: var(--muted);
+  border-radius: 999px; padding: 0.25rem 0.9rem;
+  font-size: 0.75rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase;
+}
+.chat-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  max-width: 85%;
+  padding: 0.7rem 0.9rem;
+  border-radius: 16px;
+  background: #222226;
+  border: 1px solid var(--border);
+}
+.chat-msg.me { align-self: flex-end; background: var(--gold); border-color: var(--gold); color: #111; }
+.chat-msg.me .chat-time { color: rgba(0, 0, 0, 0.6); }
+.chat-msg.me .chat-status { color: rgba(0, 0, 0, 0.6); }
+.chat-msg.them { align-self: flex-start; }
+.chat-who { font-size: 0.75rem; font-weight: 800; color: var(--gold-bright); }
+.chat-msg.me .chat-who { color: rgba(0, 0, 0, 0.65); }
+.chat-body { overflow-wrap: anywhere; white-space: pre-wrap; }
+.chat-time { font-size: 0.75rem; color: var(--muted); }
+.chat-status { font-size: 0.7rem; color: var(--muted); text-align: right; }
+.chat-input { display: flex; gap: 0.5rem; align-items: center; }
+.chat-input input { flex: 1; min-width: 0; border-radius: 999px; }
+.send-round {
+  width: 52px; height: 52px; flex-shrink: 0; border-radius: 50%;
+  border: none; background: var(--gold); color: #111;
+  font-size: 1.2rem; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.send-round:disabled { opacity: 0.5; cursor: not-allowed; }
+.chat-view-head { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem; }
+.chat-head-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.chat-head-info strong { font-size: 1.1rem; }
+.chat-head-online { color: var(--ok); font-size: 0.9rem; display: flex; align-items: center; gap: 0.35rem; }
+.chat-head-online .online-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); display: inline-block; }
+.chat-head-call { background: none; border: none; color: var(--gold-bright); font-size: 1.15rem; cursor: pointer; padding: 0.4rem; }
+
+/* --- Messages driver list --- */
+.thread-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.thread-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  text-align: left;
+  background: var(--black-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  cursor: pointer;
+  padding: 0.75rem 0.9rem;
+  transition: border-color 0.2s ease, transform 0.15s ease;
+}
+.thread-item:active { transform: scale(0.99); }
+.thread-item:hover, .thread-item:focus-visible { border-color: var(--gold-bright); outline: none; }
+.thread-item-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.15rem; }
+.thread-name { display: flex; align-items: center; gap: 0.4rem; }
+.thread-last { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* --- Profile icon + side menu (drawer) --- */
+.profile-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  border: 1px solid var(--gold);
+  background: var(--black-3);
+  color: var(--gold-bright);
+  cursor: pointer;
+  transition: border-color 0.2s ease, transform 0.15s ease;
+}
+.profile-btn:hover, .profile-btn:focus-visible { border-color: var(--gold-bright); outline: none; }
+.profile-btn:active { transform: scale(0.95); }
+.drawer-backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.65); }
+.drawer {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 61;
+  width: min(320px, 86vw);
+  background: var(--black-3);
+  border-left: 1px solid var(--border);
+  padding: 1rem;
+  display: flex; flex-direction: column; gap: 1rem;
+  transform: translateZ(0);
+  animation: drawer-in 0.22s ease-out;
+}
+@keyframes drawer-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
+.drawer-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; }
+.drawer-body { display: flex; flex-direction: column; gap: 0.5rem; }
+.drawer-item {
+  display: flex; align-items: center; min-height: 48px; width: 100%;
+  background: var(--black-2); border: 1px solid var(--border); border-radius: 12px;
+  color: var(--text); font-size: 1rem; font-weight: 700; cursor: pointer;
+  padding: 0.7rem 0.9rem; text-align: left; font-family: inherit;
+  transition: border-color 0.2s ease, transform 0.15s ease;
+}
+.drawer-item:hover, .drawer-item:focus-visible { border-color: var(--gold-bright); outline: none; }
+.drawer-item:active { transform: scale(0.99); }
+.drawer-item.danger { color: var(--danger); border-color: rgba(239, 106, 90, 0.5); }
+
+/* --- Full-screen Contact Us chat (driver): above the bottom bar,
+   its own header + Back button, input pinned at the bottom. --- */
+.chat-fullscreen {
+  position: fixed; inset: 0; z-index: 50;
+  display: flex; flex-direction: column; gap: 0.75rem;
+  padding: calc(0.75rem + env(safe-area-inset-top)) 1rem calc(0.75rem + env(safe-area-inset-bottom));
+  background: var(--black);
+  animation: view-in 0.25s ease-out;
+}
+.chat-fullscreen-head { display: flex; align-items: center; gap: 0.75rem; }
+.chat-fullscreen-title { display: flex; flex-direction: column; gap: 0; }
+.chat-fullscreen-note { margin: 0; }
+.chat-fullscreen-list { flex: 1; overflow-y: auto; margin: 0; }
+.chat-fullscreen-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 0.75rem; margin-top: 2rem; }
+.chat-fullscreen .chat-input { flex-shrink: 0; }
+
+/* --- Gentle view changes --- */
+.page-admin > section, .page-driver > section, .page-admin > .card, .page-driver > .card { animation: view-in 0.25s ease-out; }
+@keyframes view-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .page-admin > section, .page-driver > section, .page-admin > .card, .page-driver > .card,
+  .drawer, .chat-fullscreen { animation: none; }
+  .btn, .tab, .week-tab, .drawer-item, .thread-item, .landing-card { transition: none; }
+}
+
+/* --- Driver PIN box --- */
+.pin-box {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem;
+  margin-top: 0.5rem; padding: 0.6rem 0.75rem;
+  background: var(--black-2); border: 1px solid var(--border); border-radius: 10px;
+}
+.pin-current { font-size: 0.95rem; }
+.pin-current strong { font-size: 1.05rem; letter-spacing: 0.05em; }
+.pin-box input { width: 8rem; flex: 0 1 auto; }
+@media (max-width: 560px) { .pin-box input { flex: 1 1 100%; width: 100%; } .pin-box .btn { flex: 1; min-height: 44px; } }
+
+/* --- Landing page (login only now) --- */
+.landing-card {
+  display: flex; flex-direction: column; align-items: center; gap: 0.5rem;
+  min-height: 160px; justify-content: center;
+  background: var(--black-3); border: 2px solid var(--border); border-radius: var(--radius);
+  color: var(--text); cursor: pointer; padding: 1.25rem 1rem;
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+.landing-card:hover, .landing-card:focus-visible { border-color: var(--gold-bright); outline: none; transform: translateY(-2px); }
+.landing-card-title { font-size: 1.6rem; font-weight: 800; color: var(--gold-bright); }
+.landing-card-sub { font-size: 0.9rem; color: var(--muted); line-height: 1.4; }
+.landing-title { margin: 0.25rem 0 1.25rem; font-size: 2rem; color: var(--text); }
+.landing-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; width: 100%; max-width: 560px; }
+@media (max-width: 560px) { .landing { padding-top: 2rem; } .landing-choices { grid-template-columns: 1fr; } .landing-card { min-height: 120px; } }
+
+/* --- Notifications: top-of-screen banners, pop-ups and prompt.
+   Flat gold-bordered dark cards — no glow, like the rest of the
+   design. The banner is the fallback that works everywhere; Web Push
+   is the extra layer for a closed/locked phone. --- */
 .notify-stack {
   position: fixed; top: calc(0.6rem + env(safe-area-inset-top, 0px)); left: 50%;
   transform: translateX(-50%); z-index: 200; width: min(480px, calc(100% - 1.5rem));
@@ -961,16 +908,10 @@ label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; c
 }
 .notify-toast {
   display: flex; align-items: stretch; gap: 0.25rem; pointer-events: auto;
-  background: rgba(22, 16, 11, 0.92); backdrop-filter: blur(14px) saturate(1.2);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
-  border: 1px solid rgba(240, 192, 64, 0.55); border-radius: 14px;
-  box-shadow: 0 0 24px rgba(240, 192, 64, 0.35), 0 12px 32px rgba(0, 0, 0, 0.55);
+  background: var(--black-3); border: 1px solid var(--gold); border-radius: 14px;
   animation: notify-slide-down 0.25s ease-out; overflow: hidden;
 }
-@keyframes notify-slide-down {
-  from { opacity: 0; transform: translateY(-12px); }
-  to { opacity: 1; transform: translateY(0); }
-}
+@keyframes notify-slide-down { from { opacity: 0; transform: translateY(-12px); } to { opacity: 1; transform: translateY(0); } }
 .notify-toast-main {
   flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.1rem;
   text-align: left; background: none; border: none; cursor: pointer;
@@ -979,20 +920,11 @@ label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; c
 .notify-toast-main strong { color: var(--gold-bright); font-size: 0.95rem; }
 .notify-toast-main span { overflow-wrap: anywhere; }
 .notify-toast-action { color: var(--gold-bright); font-weight: 700; font-size: 0.85rem; }
-.notify-toast-close {
-  background: none; border: none; cursor: pointer; color: var(--muted);
-  font-size: 1rem; padding: 0.6rem 0.7rem; align-self: flex-start;
-}
-/* Admin live pop-up: same banner, but sticky at the top of the scrolling
-   admin content, so it shows on Home / Post / Drivers / Jobs / Estimate
-   — not only on Messages. */
+.notify-toast-close { background: none; border: none; cursor: pointer; color: var(--muted); font-size: 1rem; padding: 0.6rem 0.7rem; align-self: flex-start; }
 .notify-banner {
   position: sticky; top: 0; z-index: 80; margin-bottom: 0.75rem;
   display: flex; align-items: stretch; gap: 0.25rem;
-  background: rgba(22, 16, 11, 0.95); backdrop-filter: blur(14px) saturate(1.2);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
-  border: 1px solid rgba(240, 192, 64, 0.6); border-radius: 14px;
-  box-shadow: 0 0 24px rgba(240, 192, 64, 0.4), 0 12px 32px rgba(0, 0, 0, 0.55);
+  background: var(--black-3); border: 1px solid var(--gold); border-radius: 14px;
   animation: notify-slide-down 0.25s ease-out; overflow: hidden;
 }
 .notify-banner-main {
@@ -1002,20 +934,15 @@ label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; c
 }
 .notify-banner-main strong { color: var(--gold-bright); font-size: 0.95rem; }
 .notify-banner-main span { overflow-wrap: anywhere; }
-/* One-time "turn notifications on?" prompt (bottom, above the bottom bar). */
 .notify-prompt {
   position: fixed; left: 50%; transform: translateX(-50%);
   bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px)); z-index: 190;
   width: min(480px, calc(100% - 1.5rem));
-  background: rgba(22, 16, 11, 0.95); backdrop-filter: blur(14px) saturate(1.2);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
-  border: 1px solid rgba(240, 192, 64, 0.55); border-radius: 14px;
-  box-shadow: 0 0 24px rgba(240, 192, 64, 0.35), 0 12px 32px rgba(0, 0, 0, 0.55);
+  background: var(--black-3); border: 1px solid var(--gold); border-radius: 14px;
   padding: 0.9rem; animation: notify-slide-down 0.25s ease-out;
 }
 .notify-prompt p { margin: 0.35rem 0 0; }
 .notify-prompt-actions { display: flex; gap: 0.5rem; margin-top: 0.7rem; }
-/* Notification on/off row inside the profile side menu. */
 .notify-settings { padding: 0.6rem 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); margin: 0.4rem 0; }
 .notify-settings-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.6rem; }
 .notify-settings .error { margin: 0.4rem 0 0; }

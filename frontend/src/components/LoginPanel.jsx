@@ -96,14 +96,20 @@ export default function LoginPanel({
           <div className="form-grid login-grid">
             <label>
               User ID *
-              <input
-                type="text"
-                value={userId}
-                onChange={(e) => setUserId(e.target.value)}
-                placeholder={role === 'admin' ? 'fraz admin' : 'e.g. ahmed.raza'}
-                autoComplete="username"
-                required
-              />
+              <span className="pin-field">
+                <input
+                  type="text"
+                  value={userId}
+                  onChange={(e) => setUserId(e.target.value)}
+                  placeholder={role === 'admin' ? 'fraz admin' : 'e.g. ahmed.raza'}
+                  autoComplete="username"
+                  required
+                />
+                {/* Gold dot at the right end of the User ID field, as in
+                    the screenshot — a filled dot while the field has a
+                    value, an empty ring while it is blank. */}
+                <span className={userId.trim() ? 'userid-dot filled' : 'userid-dot'} aria-hidden="true" />
+              </span>
             </label>
             <label>
               PIN *
@@ -128,14 +134,10 @@ export default function LoginPanel({
             </label>
           </div>
           <div className="login-row">
-            {role === 'driver' ? (
-              <label className="remember">
-                <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-                <span>Remember me</span>
-              </label>
-            ) : (
-              <span className="muted small">Admin · EK415</span>
-            )}
+            <label className="remember">
+              <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+              <span>Remember me</span>
+            </label>
             <button type="button" className="link-gold" onClick={() => setForgotOpen((o) => !o)}>
               Forgot PIN?
             </button>

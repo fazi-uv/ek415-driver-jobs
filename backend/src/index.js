@@ -82,7 +82,7 @@ async function weekList(db) {
 // The User ID (username) is NOT secret — it is a public identifier like the
 // name, allotted by Faraz — so driverOut always includes it.
 function driverOut(row, includePin = false) {
-  const out = { id: row.id, name: row.name, username: row.username || null, phone: row.phone, vehicle: row.vehicle, notes: row.notes, createdAt: row.created_at };
+  const out = { id: row.id, name: row.name, username: row.username || null, phone: row.phone, vehicle: row.vehicle, notes: row.notes, homeSuburb: row.home_suburb || null, createdAt: row.created_at };
   if (includePin) out.pin = row.pin || null;
   return out;
 }
@@ -337,9 +337,14 @@ async function route(request, env, url, ctx) {
         if (await findByUsername(db, username)) return err('That User ID is already used by another driver', 409);
       }
       const id = crypto.randomUUID();
+      // Home suburb: the driver's home base, picked in Add Driver (with
+      // quick-pick chips). Optional, free text, max 80 chars.
+      const homeSuburb = typeof body.homeSuburb === 'string' && body.homeSuburb.trim()
+        ? body.homeSuburb.trim().slice(0, 80)
+        : null;
       await db.prepare(
-        'INSERT INTO drivers (id, name, username, phone, vehicle, notes, created_at, pin) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-      ).bind(id, body.name.trim(), username, String(body.phone || ''), String(body.vehicle || ''), String(body.notes || ''), now(), pin).run();
+        'INSERT INTO drivers (id, name, username, phone, vehicle, notes, home_suburb, created_at, pin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      ).bind(id, body.name.trim(), username, String(body.phone || ''), String(body.vehicle || ''), String(body.notes || ''), homeSuburb, now(), pin).run();
       const row = await db.prepare('SELECT * FROM drivers WHERE id = ?').bind(id).first();
       return json({ driver: driverOut(row, true) }, 201);
     }
@@ -403,12 +408,17 @@ async function route(request, env, url, ctx) {
           nextUsername = null;
         }
       }
+      // Home suburb: absent = keep; empty string = clear; otherwise store
+      // the trimmed value (max 80 chars).
+      const nextHomeSuburb = body.homeSuburb === undefined
+        ? row.home_suburb || null
+        : (typeof body.homeSuburb === 'string' && body.homeSuburb.trim() ? body.homeSuburb.trim().slice(0, 80) : null);
       await db.prepare(
-        'UPDATE drivers SET name = ?, username = ?, phone = ?, vehicle = ?, notes = ?, pin = ? WHERE id = ?'
+        'UPDATE drivers SET name = ?, username = ?, phone = ?, vehicle = ?, notes = ?, home_suburb = ?, pin = ? WHERE id = ?'
       ).bind(name, nextUsername,
         typeof body.phone === 'string' ? body.phone : row.phone,
         typeof body.vehicle === 'string' ? body.vehicle : row.vehicle,
-        typeof body.notes === 'string' ? body.notes : row.notes, nextPin, id).run();
+        typeof body.notes === 'string' ? body.notes : row.notes, nextHomeSuburb, nextPin, id).run();
       const updated = await db.prepare('SELECT * FROM drivers WHERE id = ?').bind(id).first();
       return json({ driver: driverOut(updated, true) });
     }
@@ -791,6 +801,25 @@ async function route(request, env, url, ctx) {
     if (row.status !== 'accepted') return err('Only an accepted job can be marked fulfilled', 400);
     await db.prepare('UPDATE jobs SET fulfilled = ? WHERE id = ?')
       .bind(body.fulfilled ? 1 : 0, seg[2]).run();
+    const updated = await db.prepare(JOB_SELECT + ' WHERE j.id = ?').bind(seg[2]).first();
+    return json({ job: jobOut(updated) });
+  }
+
+  // ---- Job: driver marks their own job done ("Mark as Done") --------------
+  // The driver taps Mark as Done in My Jobs after the drop. One-way:
+  // only sets fulfilled = 1, never un-marks (Faraz can still toggle both
+  // ways from Admin Jobs). No admin PIN — the driver proves it is their
+  // job by sending their own driverId, which must match the job. A job
+  // that is still posted (unassigned) cannot be marked — 400.
+  if (seg[1] === 'jobs' && seg.length === 4 && seg[3] === 'fulfill-driver' && method === 'POST') {
+    const body = await readBody(request);
+    const driverId = body && body.driverId ? String(body.driverId) : null;
+    if (!driverId) return err('driverId is required');
+    const row = await db.prepare('SELECT * FROM jobs WHERE id = ?').bind(seg[2]).first();
+    if (!row) return err('Job not found', 404);
+    if (row.status !== 'accepted') return err('Only an accepted job can be marked done', 400);
+    if (row.driver_id !== driverId) return err('That job is not yours', 403);
+    await db.prepare('UPDATE jobs SET fulfilled = 1 WHERE id = ?').bind(seg[2]).run();
     const updated = await db.prepare(JOB_SELECT + ' WHERE j.id = ?').bind(seg[2]).first();
     return json({ job: jobOut(updated) });
   }

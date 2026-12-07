@@ -12,8 +12,8 @@ self.addEventListener('push', (event) => {
   }
   const options = {
     body: data.body,
-    icon: '/icon-192.png',
-    badge: '/icon-192.png',
+    icon: '/icon.svg',
+    badge: '/icon.svg',
     tag: data.tag || 'ek415',
     renotify: true,
     data: { url: data.url || '/driver' },

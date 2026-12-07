@@ -46,10 +46,12 @@ Dates are `YYYY-MM-DD`. Weeks start on **Monday**; `weekStart` is that Monday.
 
 ## Types
 ```ts
-type Driver = { id: string; name: string; username: string | null; phone: string; vehicle: string; notes: string; createdAt: string; pin?: string | null };
+type Driver = { id: string; name: string; username: string | null; phone: string; vehicle: string; notes: string; homeSuburb: string | null; createdAt: string; pin?: string | null };
 // `username` is the driver User ID Faraz allotted (NULL = not set yet —
 // the driver then logs in with their name + PIN). It is public, like the
-// name. `pin` appears ONLY in admin responses (GET /api/drivers with a valid
+// name. `homeSuburb` is the driver's home base (Add Driver, HOME SUBURB
+// with quick-pick chips; NULL = not set yet) — public, like the name.
+// `pin` appears ONLY in admin responses (GET /api/drivers with a valid
 // X-Admin-PIN, and the admin create/update responses). Open reads never
 // include it. `pin: null` = no PIN set yet, the driver cannot log in.
 type ChatMessage = { id: string; driverId: string; senderRole: "driver" | "admin"; body: string; createdAt: string; isRead: boolean };
@@ -84,9 +86,9 @@ type Week = { weekStart: string; weekEnd: string; label: string; jobCount: numbe
 |---|---|---|---|
 | GET | `/api/health` | — | `{ ok: true, db: "d1", time }` |
 | GET | `/api/drivers` | — | `{ drivers: Driver[] }` (creation order) |
-| POST | `/api/drivers` | PIN | `{ name, username?, phone?, vehicle?, notes?, pin? }` → `201 { driver }`. `name` required. `username` (optional) is the User ID Faraz allots — 3–40 chars, letters/digits/spaces/dots/dashes/underscores, unique case-insensitively (`409` if taken). `pin` (optional) sets the driver's personal login PIN. |
+| POST | `/api/drivers` | PIN | `{ name, username?, phone?, vehicle?, notes?, homeSuburb?, pin? }` → `201 { driver }`. `name` required. `username` (optional) is the User ID Faraz allots — 3–40 chars, letters/digits/spaces/dots/dashes/underscores, unique case-insensitively (`409` if taken). `homeSuburb` (optional) is the driver's home base, free text, max 80 chars. `pin` (optional) sets the driver's personal login PIN. |
 | POST | `/api/drivers/login` | — | Driver login: `{ username, pin }` → `{ driver }`. `username` takes the User ID Faraz allotted, or the driver's name (fallback for drivers with no User ID yet). Matched trimmed, case-insensitive. `401` if the User ID/name is unknown, the PIN is wrong, or no PIN is set yet ("ask Faraz for your login PIN"). |
-| PUT | `/api/drivers/:id` | PIN | `{ name?, username?, phone?, vehicle?, notes?, pin? }` → `{ driver }`. `username`: absent = keep; empty string = clear it (driver falls back to name + PIN login); otherwise validated and checked for duplicates (`409`). `pin`: absent = keep the current PIN; non-empty string = set/change it; empty string = clear it. |
+| PUT | `/api/drivers/:id` | PIN | `{ name?, username?, phone?, vehicle?, notes?, homeSuburb?, pin? }` → `{ driver }`. `username`: absent = keep; empty string = clear it (driver falls back to name + PIN login); otherwise validated and checked for duplicates (`409`). `homeSuburb`: absent = keep; empty string = clear it; otherwise stored trimmed (max 80 chars). `pin`: absent = keep the current PIN; non-empty string = set/change it; empty string = clear it. |
 | DELETE | `/api/drivers/:id` | PIN | `400` if the driver still has jobs; else `{ ok: true }` |
 | GET | `/api/jobs?week=&status=&driverId=` | — | `{ jobs: Job[] }` sorted by date, then created order. `week` = weekStart. `status` = `posted` \| `accepted`. `posted` = the open board (all unassigned jobs). |
 | POST | `/api/jobs` | PIN | `{ driverId?, date, time?, pickup?, dropoff?, suburb, details?, pay, status?, source?, clientKey? }` → `201 { job }`. `driverId` is optional — absent/null = unassigned open-board job. `suburb` + `pay` required, `pay >= 0`. `time` is `"HH:MM"` when set. An `accepted` job MUST have a driver (`400` otherwise). Default `status` is `"posted"` (Admin post). Estimate manual-add sends `status: "accepted", source: "manual"` (a manual entry is already-done work). `weekStart` is derived from `date`. `clientKey` is the idempotency key (a UUID the frontend generates per form submission): a second POST with the same key returns the existing job with `200` instead of inserting again, so a network retry can never double-post a job. |
@@ -95,6 +97,7 @@ type Week = { weekStart: string; weekEnd: string; label: string; jobCount: numbe
 | POST | `/api/jobs/:id/accept` | — | `{ driverId }` (required, must be an existing driver) → `posted` becomes `accepted` under that driver's name (sets `driver_id`, `acceptedAt`). `400` if `driverId` is missing/unknown, `409` if already accepted. → `{ job }` |
 | POST | `/api/jobs/:id/payment` | PIN | `{ paymentStatus: "owed" \| "paid" }` → `{ job }` |
 | POST | `/api/jobs/:id/fulfill` | PIN | `{ fulfilled: true \| false }` → `{ job }`. Marks an ACCEPTED job fulfilled / not fulfilled (admin only). `400` if the job is still `posted` (only accepted jobs can be marked). Fulfillment is a done/not-done marker only — it never changes pay, owed/paid, or estimate totals. The driver's My Jobs view shows a "Fulfilled" badge or a short "GNF" badge (GNF = Job not fulfilled) on every accepted job. |
+| POST | `/api/jobs/:id/fulfill-driver` | — | `{ driverId }` → `{ job }`. The driver taps "Mark as Done" in My Jobs after the drop — marks THEIR OWN accepted job fulfilled (one-way: only Faraz can un-mark it from Admin Jobs). `400` if the job is still `posted` or `driverId` is missing; `403` if the job belongs to another driver; `404` if the job does not exist. No admin PIN — the driver proves it is their job by sending their own driverId. |
 | POST | `/api/drivers/:id/settle` | PIN | Marks all that driver's `accepted` + `owed` jobs `paid` (sets `settledAt`). → `{ driverId, settledCount, settledTotal }` |
 | GET | `/api/weeks` | — | `{ weeks: Week[] }` chronological. Weeks come from jobs in the DB. |
 | GET | `/api/estimate?week=` | — | `{ weekStart, weekEnd, label, grandTotal, jobCount, dailyTotals: [{ date, jobs, total }], drivers: [{ driverId, name, suburb, jobs: Job[], total, owed, paid }] }`. Only `accepted` jobs. Drivers sorted by `total` desc. `suburb` = the driver's most recent job suburb (may be empty). `week` optional — defaults to the latest week. The Estimate view is embedded in the Admin panel (Estimate tab) — there is NO standalone `/estimate` route. |

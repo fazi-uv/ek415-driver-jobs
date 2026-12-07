@@ -175,6 +175,33 @@ r = await call('GET', '/api/estimate?week=2026-12-07');
 check('fulfill does not change totals', r.data.grandTotal, totalBeforeFulfill);
 r = await call('POST', `/api/jobs/${jobId}/fulfill`, { fulfilled: false }, { 'X-Admin-PIN': 'test-pin-123' });
 check('un-fulfill -> 200 not fulfilled', [r.status, r.data.job.fulfilled], [200, false]);
+
+// Home suburb (screenshot 04: Add Driver HOME SUBURB): stored on create,
+// patchable, clearable; public like the name (open reads see it).
+r = await call('POST', '/api/drivers', { name: 'Suburb Driver', phone: '', homeSuburb: 'Parramatta', pin: '9999' }, { 'X-Admin-PIN': 'test-pin-123' });
+check('create driver with home suburb -> 201', [r.status, r.data.driver.homeSuburb], [201, 'Parramatta']);
+const suburbDriverId = r.data.driver.id;
+r = await call('GET', '/api/drivers');
+check('open list shows home suburb', r.data.drivers.find((d) => d.id === suburbDriverId).homeSuburb, 'Parramatta');
+r = await call('PUT', `/api/drivers/${suburbDriverId}`, { homeSuburb: 'Auburn' }, { 'X-Admin-PIN': 'test-pin-123' });
+check('update home suburb -> Auburn', r.data.driver.homeSuburb, 'Auburn');
+r = await call('PUT', `/api/drivers/${suburbDriverId}`, { homeSuburb: '' }, { 'X-Admin-PIN': 'test-pin-123' });
+check('clear home suburb -> null', r.data.driver.homeSuburb, null);
+r = await call('DELETE', `/api/drivers/${suburbDriverId}`, undefined, { 'X-Admin-PIN': 'test-pin-123' });
+check('delete suburb test driver', [r.status, r.data.ok], [200, true]);
+
+// Driver "Mark as Done" (screenshot 08): a driver marks THEIR OWN accepted
+// job fulfilled — one-way, no admin PIN. Wrong driver / unaccepted job fail.
+r = await call('POST', `/api/jobs/${idemId}/fulfill-driver`, { driverId: 'ghuman' });
+check('fulfill-driver on posted job -> 400', r.status, 400);
+r = await call('POST', `/api/jobs/${jobId}/fulfill-driver`, {});
+check('fulfill-driver without driverId -> 400', r.status, 400);
+r = await call('POST', `/api/jobs/${jobId}/fulfill-driver`, { driverId: 'shahzaib' });
+check('fulfill-driver by the wrong driver -> 403', r.status, 403);
+r = await call('POST', `/api/jobs/${jobId}/fulfill-driver`, { driverId: 'ghuman' });
+check('fulfill-driver by the owning driver -> 200 fulfilled', [r.status, r.data.job.fulfilled], [200, true]);
+r = await call('POST', `/api/jobs/${jobId}/fulfill`, { fulfilled: false }, { 'X-Admin-PIN': 'test-pin-123' });
+check('admin can still un-fulfill after driver marked done', [r.status, r.data.job.fulfilled], [200, false]);
 // Cleanup the idempotency test jobs.
 r = await call('DELETE', `/api/jobs/${idemId}`, undefined, { 'X-Admin-PIN': 'test-pin-123' });
 check('delete idem job', r.status, 200);

@@ -1,61 +1,97 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, getDriverLogin, setDriverLogin } from '../api.js'
 import { showToast } from '../notify.js'
-import { fmtMoney, fmtDateTime, fmtDay, fmtWeekRange, groupByDay, sameJSON, scrollMainToTop, sumPay } from '../lib.js'
+import { fmtMoney, fmtDateTime, fmtDay, fmtWeekRange, groupByDay, sameJSON, scrollMainToTop, sumPay, todayISO } from '../lib.js'
 import LoginPanel from '../components/LoginPanel.jsx'
-import { WeekPicker } from './Admin.jsx'
+import { WeekPicker, BarIcon, initials } from './Admin.jsx'
 
-// /driver — Drivers Job Portal (drivers only).
-// LOGIN FIRST: a driver enters their USER ID (the one Faraz allotted them —
-// or their name, until Faraz sets a User ID) + the personal PIN Faraz gave
-// them, and taps Sign In. Faraz sets each driver's User ID and PIN in the
-// Admin Drivers tab — a driver with no PIN set yet cannot log in and is
-// told to ask Faraz. The login is remembered on the phone (when Remember
-// me is on), shown as "Logged in as …", with a Switch option. The PIN
-// itself is never stored in the browser.
-// OPEN BOARD: all posted jobs show here for every driver — not filtered by
-// driver. The logged-in driver taps Accept on any open job; it leaves the
-// board and appears under their name in the Estimate tab of the Admin panel
-// (and in Admin → Jobs), with its pay. Drivers cannot edit pay or any job
-// field — Accept only.
+// /driver — Drivers Job Portal (drivers only), layout as in screenshots
+// 08/09 (7 Dec 2026): "My Jobs" timeline (today's jobs with a pickup →
+// drop-off timeline, Mark as Done / Accept Job), "My Earnings" (week
+// total with a Paid / Still owed split bar, today + month stats, payment
+// history), and the full-screen Contact Us chat. Clean premium dark,
+// flat gold, NO glow.
+// LOGIN FIRST: a driver enters their USER ID (the one Faraz allotted them
+// — or their name, until Faraz sets a User ID) + the personal PIN Faraz
+// gave them, and taps Sign In. The login is remembered on the phone (when
+// Remember me is on), shown as "Logged in as …", with a Switch option.
+// The PIN itself is never stored in the browser.
+// OPEN BOARD: all posted jobs show here for every driver — not filtered
+// by driver. The logged-in driver taps Accept on any open job; it leaves
+// the board and appears under their name in the Estimate tab of the Admin
+// panel (and in Admin → Jobs), with its pay. Drivers cannot edit pay or
+// any job field — Accept only. In My Jobs, today's open jobs sit in the
+// same timeline as the driver's accepted jobs, with an Accept Job button.
+// MARK AS DONE: after the drop, the driver taps "Mark as Done" on their
+// accepted job — it is marked fulfilled (one-way; only Faraz can un-mark
+// it from Admin Jobs). Faraz sees the same state in My Jobs.
 // CONTACT US: a full chat tab — the logged-in driver sees their whole
 // conversation with Faraz and sends messages from the input at the bottom.
-// Faraz replies from the Admin panel's Inbox tab. One thread per driver:
+// Faraz replies from the Admin panel's Messages tab. One thread per driver:
 // a driver only ever sees their own conversation, never other drivers'.
+
+// "09:30" -> "09:30 AM" (screenshot style, zero-padded).
+function fmtTime12(hhmm) {
+  if (!hhmm) return ''
+  const [h, m] = hhmm.split(':').map(Number)
+  if (Number.isNaN(h) || Number.isNaN(m)) return hhmm
+  const ampm = h >= 12 ? 'PM' : 'AM'
+  const h12 = h % 12 === 0 ? 12 : h % 12
+  return `${String(h12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${ampm}`
+}
+
+// "HH:MM" -> minutes since midnight (for sorting / "in progress" logic).
+function timeMinutes(hhmm) {
+  if (!hhmm) return 24 * 60 + 1 // untimed jobs sort last
+  const [h, m] = hhmm.split(':').map(Number)
+  if (Number.isNaN(h) || Number.isNaN(m)) return 24 * 60 + 1
+  return h * 60 + m
+}
+
+function nowMinutes() {
+  const d = new Date()
+  return d.getHours() * 60 + d.getMinutes()
+}
+
 export default function DriverPage() {
   const [drivers, setDrivers] = useState([])
   const [login, setLogin] = useState(() => getDriverLogin())
   const [weeks, setWeeks] = useState([])
   const [week, setWeek] = useState('')
   const [posted, setPosted] = useState([]) // open board — all posted jobs, any driver
-  const [accepted, setAccepted] = useState([]) // this driver's accepted jobs
+  const [accepted, setAccepted] = useState([]) // this driver's accepted jobs, selected week
+  const [acceptedAll, setAcceptedAll] = useState([]) // this driver's accepted jobs, all weeks (Earnings)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [acceptingId, setAcceptingId] = useState(null)
-  const [view, setView] = useState('board') // 'board' = open jobs, 'mine' = my accepted jobs, 'contact' = message Faraz
+  const [markingId, setMarkingId] = useState(null)
+  const [view, setView] = useState('mine') // 'mine' = My Jobs, 'earnings' = My Earnings, 'contact' = message Faraz
   const [contactText, setContactText] = useState('')
   const [sendingContact, setSendingContact] = useState(false)
   const [thread, setThread] = useState([])
   const [threadLoading, setThreadLoading] = useState(false)
 
   const VIEWS = [
-    { id: 'board', label: 'Open Jobs' },
-    { id: 'mine', label: 'My Jobs' },
-    { id: 'contact', label: 'Contact Us' },
+    { id: 'mine', label: 'My Jobs', icon: 'grid' },
+    { id: 'earnings', label: 'Earnings', icon: 'cash' },
+    { id: 'contact', label: 'Chat', icon: 'mail' },
   ]
 
   const driverId = login?.id || ''
 
   // The profile side menu (in the app header) talks to this page through
-  // events: 'ek415:driver-view' switches sections (My Jobs / Contact Us),
-  // 'ek415:driver-login-change' keeps the login state in sync when the
-  // driver logs out from the menu.
+  // events: 'ek415:driver-view' switches sections (My Jobs / Earnings /
+  // Contact Us), 'ek415:driver-login-change' keeps the login state in
+  // sync when the driver logs out from the menu.
   useEffect(() => {
     const syncLogin = () => setLogin(getDriverLogin())
     const onView = (e) => {
-      if (e.detail === 'board' || e.detail === 'mine' || e.detail === 'contact') {
+      if (e.detail === 'mine' || e.detail === 'earnings' || e.detail === 'contact') {
         setView(e.detail)
+        scrollMainToTop()
+      } else if (e.detail === 'board') {
+        setView('mine')
         scrollMainToTop()
       }
     }
@@ -87,6 +123,22 @@ export default function DriverPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // All-weeks accepted jobs for Earnings (loaded once per login).
+  useEffect(() => {
+    if (!driverId) {
+      setAcceptedAll([])
+      return
+    }
+    let cancelled = false
+    api
+      .listJobs({ status: 'accepted', driverId })
+      .then((js) => !cancelled && setAcceptedAll(js))
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [driverId])
 
   // Open board + my jobs + weeks, silently refreshed every 15s: a job
   // Faraz just posted appears on its own, and an accept or a fulfillment
@@ -124,7 +176,7 @@ export default function DriverPage() {
           driverId ? api.listJobs({ week, status: 'accepted', driverId }) : Promise.resolve([]),
           api.listWeeks(),
           // Background thread check: a reply from Faraz pops up on top of
-          // the phone even when the driver is on Open Jobs / My Jobs —
+          // the phone even when the driver is on My Jobs / Earnings —
           // the chat tab itself only polls while it is open.
           driverId ? api.getThread(driverId) : Promise.resolve([]),
         ])
@@ -140,7 +192,7 @@ export default function DriverPage() {
               body: `${j.suburb} — ${fmtMoney(j.pay)}`,
               actionLabel: 'View jobs',
               onAction: () => {
-                setView('board')
+                setView('mine')
                 scrollMainToTop()
               },
             })
@@ -209,6 +261,7 @@ export default function DriverPage() {
     setDriverLogin(null)
     setLogin(null)
     setAccepted([])
+    setAcceptedAll([])
     setNotice('')
     window.dispatchEvent(new Event('ek415:driver-login-change'))
   }
@@ -225,11 +278,34 @@ export default function DriverPage() {
       const updated = await api.acceptJob(job.id, driverId)
       setPosted((js) => js.filter((j) => j.id !== job.id))
       setAccepted((js) => [...js, updated].sort((a, b) => (a.date < b.date ? -1 : 1)))
+      setAcceptedAll((js) => [...js, updated])
       setNotice(`Accepted — ${job.suburb} ${fmtMoney(job.pay)} is now under your name in the Admin panel.`)
     } catch (err) {
       setError(err.status === 409 ? 'That job was already accepted by someone else.' : err.message)
     } finally {
       setAcceptingId(null)
+    }
+  }
+
+  // Mark as Done: the driver taps it after the drop — the job is marked
+  // fulfilled (one-way; only Faraz can un-mark it from Admin Jobs).
+  async function markDone(job) {
+    setError('')
+    setNotice('')
+    if (!driverId) {
+      setError('Log in above first.')
+      return
+    }
+    setMarkingId(job.id)
+    try {
+      const updated = await api.fulfillJobDriver(job.id, driverId)
+      setAccepted((js) => js.map((j) => (j.id === updated.id ? updated : j)))
+      setAcceptedAll((js) => js.map((j) => (j.id === updated.id ? updated : j)))
+      setNotice(`Marked done — ${updated.suburb} ${fmtMoney(updated.pay)}.`)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setMarkingId(null)
     }
   }
 
@@ -301,48 +377,166 @@ export default function DriverPage() {
       setSendingContact(false)
     }
   }
+
   const selectedWeek = weeks.find((w) => w.weekStart === week)
+  const today = todayISO()
+  const thisMonth = today.slice(0, 7)
+  const monthLabel = new Date(`${thisMonth}-01T00:00:00`).toLocaleDateString('en-AU', { month: 'long', year: 'numeric' })
   const owed = sumPay(accepted.filter((j) => j.paymentStatus === 'owed'))
-  const acceptedGroups = groupByDay(accepted)
+
+  // --- My Jobs timeline (screenshot 08) ---
+  const todayAccepted = accepted.filter((j) => j.date === today)
+  const todayPosted = posted.filter((j) => j.date === today)
+  const todayTimeline = [...todayAccepted, ...todayPosted].sort((a, b) => timeMinutes(a.time) - timeMinutes(b.time))
+  const todayTotal = sumPay(todayAccepted)
+  const otherPosted = posted.filter((j) => j.date !== today)
+  const otherAcceptedGroups = groupByDay(accepted.filter((j) => j.date !== today))
+
+  // --- Earnings (screenshot 09) ---
+  const weekAccepted = acceptedAll.filter((j) => j.weekStart === week)
+  const weekPaid = sumPay(weekAccepted.filter((j) => j.paymentStatus === 'paid'))
+  const weekOwed = sumPay(weekAccepted.filter((j) => j.paymentStatus === 'owed'))
+  const weekTotal = sumPay(weekAccepted)
+  const todayEarned = acceptedAll.filter((j) => j.date === today)
+  const monthEarned = acceptedAll.filter((j) => j.date.slice(0, 7) === thisMonth)
+  // Payment history: past weeks (not the selected one), newest first.
+  const pastWeeks = weeks.filter((w) => w.weekStart !== week).slice().reverse()
+  function weekHistory(w) {
+    const js = acceptedAll.filter((j) => j.weekStart === w.weekStart)
+    const total = sumPay(js)
+    const allPaid = js.length > 0 && js.every((j) => j.paymentStatus === 'paid')
+    const paidAt = js.map((j) => j.settledAt).filter(Boolean).sort().pop()
+    return { jobs: js, total, allPaid, paidAt }
+  }
+
+  function jobStatusPill(job) {
+    if (job.status === 'accepted') {
+      if (job.fulfilled) return <span className="status-pill fulfilled">Fulfilled</span>
+      return timeMinutes(job.time) <= nowMinutes() ? (
+        <span className="status-pill in-progress">In Progress</span>
+      ) : (
+        <span className="status-pill upcoming">Upcoming</span>
+      )
+    }
+    return <span className="status-pill upcoming">Upcoming</span>
+  }
+
+  function timelineJobCard(job) {
+    const isAccepted = job.status === 'accepted'
+    return (
+      <div key={job.id} className="timeline-job">
+        <div className="timeline-job-head">
+          <span className="timeline-job-time">{job.time ? fmtTime12(job.time) : fmtDay(job.date)}</span>
+          {jobStatusPill(job)}
+          <span className="money">{fmtMoney(job.pay)}</span>
+        </div>
+        <div className="timeline">
+          <div className="timeline-stop">
+            <div className="timeline-dot-col">
+              <span className="timeline-dot" aria-hidden="true" />
+              <span className="timeline-line" aria-hidden="true" />
+            </div>
+            <div className="timeline-stop-main">
+              <strong>{job.pickup || '—'}</strong>
+              <span className="muted">Pickup{job.details ? ` · ${job.details}` : ''}</span>
+            </div>
+          </div>
+          <div className="timeline-stop">
+            <div className="timeline-dot-col">
+              <span className="timeline-dot hollow" aria-hidden="true" />
+            </div>
+            <div className="timeline-stop-main">
+              <strong>{job.dropoff || job.suburb}</strong>
+              <span className="muted">Drop-off · {job.suburb}</span>
+            </div>
+          </div>
+        </div>
+        {isAccepted ? (
+          <>
+            {job.fulfilled ? (
+              <div className="timeline-job-foot">
+                <span className="badge fulfilled">✓ Fulfilled</span>
+                <span className={`badge ${job.paymentStatus}`}>{job.paymentStatus === 'paid' ? 'Paid' : 'Unpaid'}</span>
+              </div>
+            ) : (
+              <>
+                <button type="button" className="btn btn-gold" disabled={markingId === job.id} onClick={() => markDone(job)}>
+                  {markingId === job.id ? 'Saving…' : 'Mark as Done'}
+                </button>
+                <div className="timeline-job-foot">
+                  <span className="badge not-fulfilled">Unfulfilled</span>
+                  <span className={`badge ${job.paymentStatus}`}>{job.paymentStatus === 'paid' ? 'Paid' : 'Unpaid'}</span>
+                </div>
+              </>
+            )}
+          </>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-outline"
+            disabled={acceptingId === job.id || !login}
+            title={login ? 'Accept this job' : 'Log in above first'}
+            onClick={() => accept(job)}
+          >
+            {acceptingId === job.id ? 'Accepting…' : 'Accept Job'}
+          </button>
+        )}
+      </div>
+    )
+  }
+
+  if (!login) {
+    return (
+      <section className="page page-driver">
+        {error && <p className="error">{error}</p>}
+        {notice && <p className="notice">{notice}</p>}
+        <LoginPanel initialRole="driver" lockRole onDriverLogin={doDriverLogin} />
+        <p className="muted" style={{ textAlign: 'center' }}>
+          Log in with your User ID and the personal PIN Faraz gave you, then accept any open job. Accepted jobs move
+          to your name in the Admin panel. You cannot change pay or any job details.
+        </p>
+      </section>
+    )
+  }
+
+  const firstName = login.name.split(' ')[0]
 
   return (
     <section className="page page-driver">
-      {/* Shared portal hero — the SAME new-design header as the landing
-          page (gold EK monogram, EK415, tagline). The old "Drivers Job
-          Portal" heading + compact login card used to live here, which is
-          why a remembered login landed on a completely different-looking
-          old page. */}
-      <div className="portal-hero">
-        <span className="login-monogram" aria-hidden="true">EK</span>
-        <span className="portal-hero-name">EK415</span>
-        <span className="portal-hero-tag">Driver Jobs · Airport Runs</span>
-        {login && <span className="portal-hero-who">Logged in as {login.name}</span>}
+      {/* Screenshot header: DRIVER JOBS + the driver's avatar (opens the
+          profile menu). */}
+      <div className="screen-head">
+        <h2 className="screen-head-title">Driver Jobs</h2>
+        <button
+          type="button"
+          className="avatar"
+          onClick={() => window.dispatchEvent(new Event('ek415:open-menu'))}
+          aria-label="Driver profile menu"
+        >
+          {initials(login.name)}
+        </button>
       </div>
-      <p className="muted" style={{ textAlign: 'center' }}>
-        Log in with your User ID and the personal PIN Faraz gave you, then accept any open job. Accepted jobs move to
-        your name in the Admin panel. You cannot change pay or any job details.
-      </p>
+      <div>
+        <p className="dash-greet">Assalamualaikum, {firstName}</p>
+        <p className="dash-date">
+          Today · {fmtDay(today)} · {todayAccepted.length} job{todayAccepted.length !== 1 ? 's' : ''} ·{' '}
+          <strong className="gold">{fmtMoney(todayTotal)}</strong>
+        </p>
+      </div>
       {error && <p className="error">{error}</p>}
       {notice && <p className="notice">{notice}</p>}
-
-      {login ? (
-        <div className="card login-card">
-          <div className="login-state">
-            <span>
-              Logged in as <strong className="gold">{login.name}</strong>
-              {login.username ? <span className="muted"> · @{login.username}</span> : null}
-              {login.phone ? <span className="muted"> · {login.phone}</span> : null}
-            </span>
-            <button type="button" className="btn btn-outline btn-small" onClick={switchDriver}>
-              Switch
-            </button>
-          </div>
+      <div className="card login-card">
+        <div className="login-state">
+          <span>
+            Logged in as <strong className="gold">{login.name}</strong>
+            {login.username ? <span className="muted"> · @{login.username}</span> : null}
+            {login.phone ? <span className="muted"> · {login.phone}</span> : null}
+          </span>
+          <button type="button" className="btn btn-outline btn-small" onClick={switchDriver}>
+            Switch
+          </button>
         </div>
-      ) : (
-        // Full new-design login panel (hero + User ID + PIN), NOT the old
-        // compact card — same panel as the landing page.
-        <LoginPanel initialRole="driver" lockRole onDriverLogin={doDriverLogin} />
-      )}
+      </div>
 
       <WeekPicker weeks={weeks} week={week} onChange={setWeek} />
       {selectedWeek && (
@@ -353,66 +547,9 @@ export default function DriverPage() {
 
       {loading && <p className="muted">Loading jobs…</p>}
 
-      <div className="tab-bar" role="tablist" aria-label="Driver sections">
-        {VIEWS.map((v) => (
-          <button
-            key={v.id}
-            type="button"
-            role="tab"
-            aria-selected={view === v.id}
-            className={view === v.id ? 'tab active' : 'tab'}
-            onClick={() => setView(v.id)}
-          >
-            {v.label}
-          </button>
-        ))}
-      </div>
-
-      {view === 'board' && (
-        <div className="card">
-          <h3>Open jobs ({posted.length})</h3>
-        {!login && <p className="muted">Log in above to accept a job.</p>}
-        {posted.length === 0 ? (
-          <p className="muted">No open jobs — check back soon, or pick another week above.</p>
-        ) : (
-          <ul className="job-cards">
-            {posted.map((job) => (
-              <li key={job.id} className="job-card">
-                <div className="job-card-main">
-                  <strong className="suburb">{job.suburb}</strong>
-                  <span className="muted">
-                    {fmtDay(job.date)}
-                    {job.time ? ` · ${job.time}` : ''}
-                  </span>
-                  <span>
-                    {job.pickup ? `${job.pickup} → ` : ''}
-                    {job.dropoff || '—'}
-                  </span>
-                  {job.details && <span className="muted small">{job.details}</span>}
-                  <span className="badge posted">Not accepted yet</span>
-                </div>
-                <div className="job-card-side">
-                  <span className="money big">{fmtMoney(job.pay)}</span>
-                  <button
-                    type="button"
-                    className="btn btn-gold btn-big"
-                    disabled={acceptingId === job.id || !login}
-                    title={login ? 'Accept this job' : 'Log in above first'}
-                    onClick={() => accept(job)}
-                  >
-                    {acceptingId === job.id ? 'Accepting…' : 'Accept'}
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-        </div>
-      )}
-
-      {view === 'mine' && driver && (
+      {view === 'mine' && (
         <>
-          <div className="stat-row">
+          <div className="stat-row" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
             <div className="stat">
               <span>Accepted this week</span>
               <strong>
@@ -420,144 +557,186 @@ export default function DriverPage() {
               </strong>
             </div>
             <div className="stat">
-              <span>Total owed to you (this week)</span>
+              <span>Still owed to you</span>
               <strong className="gold">{fmtMoney(owed)}</strong>
             </div>
           </div>
 
-          <div className="card">
-            <h3>Your accepted jobs ({accepted.length})</h3>
-            <p className="muted small">GNF = Job not fulfilled. Faraz marks a job Fulfilled in the Admin panel once it is done.</p>
-            {accepted.length === 0 ? (
-              <p className="muted">Nothing accepted yet in this week.</p>
+          <div className="timeline-jobs">
+            {todayTimeline.length === 0 ? (
+              <p className="muted">No jobs today — check the open jobs below, or pick another week above.</p>
             ) : (
-              acceptedGroups.map((g) => (
-                <div key={g.date} className="day-group">
+              todayTimeline.map((job) => timelineJobCard(job))
+            )}
+          </div>
+
+          {otherPosted.length > 0 && (
+            <>
+              <div className="section-head">
+                <h3>More open jobs</h3>
+              </div>
+              <div className="timeline-jobs">{otherPosted.map((job) => timelineJobCard(job))}</div>
+            </>
+          )}
+
+          {otherAcceptedGroups.length > 0 && (
+            <>
+              <div className="section-head">
+                <h3>Your other jobs this week</h3>
+              </div>
+              {otherAcceptedGroups.map((g) => (
+                <div key={g.date}>
                   <div className="day-head">
                     <span>{fmtDay(g.date)}</span>
                     <span>
                       {g.jobs.length} job{g.jobs.length !== 1 ? 's' : ''} · {fmtMoney(g.total)}
                     </span>
                   </div>
-                  <div className="table-scroll"><table className="jobs-table">
-                    <thead>
-                      <tr>
-                        <th>Route / suburb</th>
-                        <th>Time</th>
-                        <th>Pay</th>
-                        <th>Payment</th>
-                        <th>Fulfilled</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {g.jobs.map((job) => (
-                        <tr key={job.id}>
-                          <td className="wrap">
-                            {job.pickup ? `${job.pickup} → ` : ''}
-                            {job.dropoff || job.suburb}
-                            <span className="muted"> · {job.suburb}</span>
-                            {job.details && <div className="muted small">{job.details}</div>}
-                          </td>
-                          <td className="time">{job.time || '—'}</td>
-                          <td className="money">{fmtMoney(job.pay)}</td>
-                          <td>
-                            <span className={`badge ${job.paymentStatus}`}>{job.paymentStatus === 'paid' ? 'Paid' : 'Unpaid'}</span>
-                          </td>
-                          <td>
-                            {/* Fulfillment — always one of the two states,
-                                never blank. "GNF" is the short label for
-                                "Job not fulfilled" (the full wording
-                                overflowed the card on a phone); it stays
-                                until Faraz marks it fulfilled in the Admin
-                                panel; the silent refresh flips it to
-                                "Fulfilled" on its own. */}
-                            {job.fulfilled ? (
-                              <span className="badge fulfilled">Fulfilled</span>
-                            ) : (
-                              <span className="badge not-fulfilled" title="Job not fulfilled">GNF</span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table></div>
+                  <div className="timeline-jobs" style={{ marginTop: '0.75rem' }}>
+                    {g.jobs.map((job) => timelineJobCard(job))}
+                  </div>
                 </div>
-              ))
+              ))}
+            </>
+          )}
+        </>
+      )}
+
+      {view === 'earnings' && (
+        <>
+          <div>
+            <h2 className="screen-head-title plain">My Earnings</h2>
+            <p className="screen-head-sub">
+              {login.name} · {selectedWeek ? selectedWeek.label : ''}
+            </p>
+          </div>
+          <div className="card earn-hero">
+            <span className="earn-hero-label">
+              This Week · {weekAccepted.length} Job{weekAccepted.length !== 1 ? 's' : ''}
+            </span>
+            <div className="earn-hero-amount">{fmtMoney(weekTotal)}</div>
+            <div className="earn-split" role="img" aria-label={`Paid ${fmtMoney(weekPaid)}, still owed ${fmtMoney(weekOwed)}`}>
+              <span className="earn-split-paid" style={{ width: weekTotal > 0 ? `${Math.round((weekPaid / weekTotal) * 100)}%` : '0%' }} />
+              <span className="earn-split-owed" style={{ width: weekTotal > 0 ? `${Math.round((weekOwed / weekTotal) * 100)}%` : '0%' }} />
+            </div>
+            <div className="earn-legend">
+              <span>
+                <span className="dot paid" aria-hidden="true" />
+                Paid <strong>{fmtMoney(weekPaid)}</strong>
+              </span>
+              <span>
+                <span className="dot owed" aria-hidden="true" />
+                Still owed <strong>{fmtMoney(weekOwed)}</strong>
+              </span>
+            </div>
+          </div>
+          <div className="stat-row" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
+            <div className="stat">
+              <span>Today</span>
+              <strong>
+                {fmtMoney(sumPay(todayEarned))} · {todayEarned.length} job{todayEarned.length !== 1 ? 's' : ''}
+              </strong>
+            </div>
+            <div className="stat">
+              <span>This Month</span>
+              <strong>{fmtMoney(sumPay(monthEarned))}</strong>
+            </div>
+          </div>
+          <div>
+            <div className="section-head">
+              <h3>Payment history</h3>
+            </div>
+            {pastWeeks.length === 0 ? (
+              <p className="muted">No earlier weeks yet — your settled weeks will show here.</p>
+            ) : (
+              <div className="pay-history">
+                {pastWeeks.map((w) => {
+                  const h = weekHistory(w)
+                  if (h.jobs.length === 0) return null
+                  return (
+                    <div key={w.weekStart} className="history-row">
+                      <span className="history-row-main">
+                        <strong>
+                          {w.label} {h.allPaid ? 'settled' : ''}
+                        </strong>
+                        <span className="muted">
+                          {h.jobs.length} jobs
+                          {h.allPaid && h.paidAt ? ` · paid ${fmtDay(h.paidAt.slice(0, 10))}` : ''}
+                          {!h.allPaid ? ` · ${fmtMoney(sumPay(h.jobs.filter((j) => j.paymentStatus === 'owed')))} still owed` : ''}
+                        </span>
+                      </span>
+                      <span className="history-row-side">
+                        <span className="money">{fmtMoney(h.total)}</span>
+                        <span className={`badge ${h.allPaid ? 'paid' : 'owed'}`}>{h.allPaid ? 'Paid' : 'Owed'}</span>
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
             )}
           </div>
         </>
       )}
 
-      {view === 'mine' && !driver && (
-        <div className="card">
-          <p className="muted">Log in above to see the jobs you accepted.</p>
-        </div>
-      )}
-
       {view === 'contact' && (
         <div className="chat-fullscreen">
           <div className="chat-fullscreen-head">
-            <button type="button" className="btn btn-ghost btn-small" onClick={() => setView('board')}>
-              ← Back
+            <button type="button" className="back-btn" onClick={() => setView('mine')} aria-label="Back to My Jobs">
+              ‹
             </button>
-            <div className="chat-fullscreen-title">
-              <strong>Contact Us</strong>
-              <span className="muted small">Faraz · EK415</span>
-            </div>
+            <span className="avatar sm static" aria-hidden="true">F</span>
+            <span className="chat-head-info">
+              <strong>Faraz</strong>
+              <span className="chat-head-online">
+                <span className="online-dot" aria-hidden="true" />
+                Online · EK415
+              </span>
+            </span>
           </div>
-          {!login ? (
-            <div className="chat-fullscreen-empty">
-              <p className="muted">Log in with your User ID + PIN to chat with Faraz.</p>
-              <button type="button" className="btn btn-gold" onClick={() => setView('board')}>
-                Go to log in
-              </button>
-            </div>
+          <p className="muted small chat-fullscreen-note">Your conversation with Faraz — only you and Faraz see it.</p>
+          {threadLoading && thread.length === 0 ? (
+            <p className="muted">Loading conversation…</p>
+          ) : thread.length === 0 ? (
+            <p className="muted">No messages yet — say hello below.</p>
           ) : (
-            <>
-              <p className="muted small chat-fullscreen-note">Your conversation with Faraz — only you and Faraz see it.</p>
-              {threadLoading && thread.length === 0 ? (
-                <p className="muted">Loading conversation…</p>
-              ) : thread.length === 0 ? (
-                <p className="muted">No messages yet — say hello below.</p>
-              ) : (
-                <ul className="chat-list chat-fullscreen-list">
-                  {thread.map((m) => (
-                    <li key={m.id} className={m.senderRole === 'driver' ? 'chat-msg me' : 'chat-msg them'}>
-                      <span className="chat-who">{m.senderRole === 'driver' ? 'You' : 'Faraz'}</span>
-                      <span className="chat-body">{m.body}</span>
-                      <span className="chat-time">{fmtDateTime(m.createdAt)}</span>
-                      {/* Read receipt — driver's own messages only: "Sent"
-                          until Faraz opens the thread, then "View". The
-                          thread refreshes every 10s, so the status flips
-                          without reloading. */}
-                      {m.senderRole === 'driver' && (
-                        <span className="chat-status">{m.isRead ? 'View' : 'Sent'}</span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <form className="chat-input" onSubmit={sendContact}>
-                <input
-                  type="text"
-                  value={contactText}
-                  onChange={(e) => setContactText(e.target.value)}
-                  placeholder="Type a message to Faraz…"
-                  maxLength={2000}
-                  required
-                />
-                <button type="submit" className="btn btn-gold" disabled={sendingContact}>
-                  {sendingContact ? 'Sending…' : 'Send'}
-                </button>
-              </form>
-            </>
+            <ul className="chat-list chat-fullscreen-list">
+              <li className="chat-day-pill">
+                {thread[0].createdAt.slice(0, 10) === today ? 'Today' : fmtDay(thread[0].createdAt.slice(0, 10))}
+              </li>
+              {thread.map((m) => (
+                <li key={m.id} className={m.senderRole === 'driver' ? 'chat-msg me' : 'chat-msg them'}>
+                  <span className="chat-body">{m.body}</span>
+                  <span className="chat-time">
+                    {fmtDateTime(m.createdAt)}
+                    {m.senderRole === 'driver' ? ' ✓✓' : ''}
+                  </span>
+                  {/* Read receipt — driver's own messages only: "Sent"
+                      until Faraz opens the thread, then "View". The
+                      thread refreshes every 10s, so the status flips
+                      without reloading. */}
+                  {m.senderRole === 'driver' && <span className="chat-status">{m.isRead ? 'View' : 'Sent'}</span>}
+                </li>
+              ))}
+            </ul>
           )}
+          <form className="chat-input" onSubmit={sendContact}>
+            <input
+              type="text"
+              value={contactText}
+              onChange={(e) => setContactText(e.target.value)}
+              placeholder="Type a message to Faraz…"
+              maxLength={2000}
+              required
+            />
+            <button type="submit" className="send-round" disabled={sendingContact} aria-label="Send message">
+              ➤
+            </button>
+          </form>
         </div>
       )}
 
-      {/* Mobile bottom bar: same three sections, fixed at the bottom so drivers
-          can switch one-handed without scrolling back up. On phones the top
-          tab row hides and this bar takes over (see index.css). */}
+      {/* Mobile bottom bar (screenshot 08/09): My Jobs · Earnings · Chat ·
+          Profile — fixed at the bottom. Profile opens the side menu. */}
       <nav className="bottombar" aria-label="Driver sections">
         <div className="bottombar-inner">
           {VIEWS.map((v) => (
@@ -571,9 +750,14 @@ export default function DriverPage() {
                 scrollMainToTop()
               }}
             >
+              <BarIcon name={v.icon} />
               {v.label}
             </button>
           ))}
+          <button type="button" onClick={() => window.dispatchEvent(new Event('ek415:open-menu'))} aria-label="Profile menu">
+            <BarIcon name="user" />
+            Profile
+          </button>
         </div>
       </nav>
     </section>

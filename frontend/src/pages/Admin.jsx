@@ -8,16 +8,20 @@ import SuburbInput from '../components/SuburbInput.jsx'
 import { EstimateView } from './Estimate.jsx'
 
 // /admin — Faraz only. Login screen (User ID "fraz admin" + admin PIN),
-// then six tabs, one section at a time: Dashboard (Home) · Post Job ·
-// Drivers · Jobs · Estimate (the full Estimate view embedded) · Messages
+// then sections, one at a time: Home (dashboard) · Post Job · Drivers ·
+// Jobs · Weeks · Estimate (the full Estimate view embedded) · Messages
 // (all drivers, with a notification badge on any driver with unread
-// messages; tap a driver to open the chat). Nothing is all jumbled on one
-// long page — each tab shows only its section. Estimate lives ONLY here —
-// there is no standalone /estimate portal (two portals only: Admin +
-// Driver).
+// messages; tap a driver to open the chat). The layout is the 10
+// screenshots Faraz sent (7 Dec 2026) — clean premium dark, flat gold,
+// NO glow. The bottom bar is Home · Drivers · Post (round gold +) ·
+// Weeks · Chat; Jobs and Estimate stay reachable from the top tab row
+// (desktop), from Home ("See all" / "Estimate — pay summary"), and
+// from a week card tap. Estimate lives ONLY here — there is no
+// standalone /estimate portal (two portals only: Admin + Driver).
 // Posted jobs go to the open board in the Drivers Job Portal — any driver
-// can accept one. Accepted jobs are saved in D1 and show here under the
-// accepting driver's name, with pay and time.
+// can accept one (or Faraz can tap a driver chip in Post a Job to assign
+// it straight to that driver). Accepted jobs are saved in D1 and show
+// here under the accepting driver's name, with pay and time.
 // DRIVER LOGINS: every driver has a User ID + personal PIN, both set by
 // Faraz in the Drivers tab — tap a driver to open their panel: the login
 // strip at the top shows the allotted User ID (✎ Edit) and the PIN
@@ -33,27 +37,36 @@ import { EstimateView } from './Estimate.jsx'
 // FULFILMENT + PAY: in Jobs, each accepted job has a FULFIL switch (GNF =
 // Job not fulfilled / Job fulfilled) and a PAY switch (Paid / Unpaid). Both
 // auto-save on tap; the driver sees the same state in My Jobs.
-// MOBILE BOTTOM BAR: Home · Drivers · Post (a round gold + button, raised
-// in the centre) · Jobs · Chat — the same sections as the top tabs, with
-// Post as the round button from the finalised design.
 const TABS = [
   { id: 'home', label: 'Home' },
   { id: 'post', label: 'Post Job' },
   { id: 'drivers', label: 'Drivers' },
   { id: 'jobs', label: 'Jobs' },
+  { id: 'weeks', label: 'Weeks' },
   { id: 'estimate', label: 'Estimate' },
   { id: 'messages', label: 'Messages' },
 ]
 
-// Bottom bar: same sections as the top tabs, in the design's order, with
-// the round Post button in the centre (Post Job) and "Chat" for Messages.
+// Bottom bar (screenshot): Home · Drivers · Post (round gold +) · Weeks · Chat.
 const BOTTOM_TABS = [
-  { id: 'home', label: 'Home' },
-  { id: 'drivers', label: 'Drivers' },
+  { id: 'home', label: 'Home', icon: 'home' },
+  { id: 'drivers', label: 'Drivers', icon: 'list' },
   { id: 'post', label: 'Post', round: true },
-  { id: 'jobs', label: 'Jobs' },
-  { id: 'messages', label: 'Chat' },
+  { id: 'weeks', label: 'Weeks', icon: 'grid' },
+  { id: 'messages', label: 'Chat', icon: 'mail' },
 ]
+
+// Bottom-bar icons (inline SVG, no emoji): home, list, grid, mail.
+export function BarIcon({ name }) {
+  const common = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' }
+  if (name === 'home') return (<svg {...common}><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V21h14V9.5" /></svg>)
+  if (name === 'list') return (<svg {...common}><path d="M8 6h13M8 12h13M8 18h13" /><circle cx="3.5" cy="6" r="1" fill="currentColor" stroke="none" /><circle cx="3.5" cy="12" r="1" fill="currentColor" stroke="none" /><circle cx="3.5" cy="18" r="1" fill="currentColor" stroke="none" /></svg>)
+  if (name === 'grid') return (<svg {...common}><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg>)
+  if (name === 'mail') return (<svg {...common}><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m2 7 10 6L22 7" /></svg>)
+  if (name === 'cash') return (<svg {...common}><path d="M12 2v20" /><path d="M17 6.5c0-1.9-2.2-3-5-3s-5 1.1-5 3 1.8 2.6 5 3.2 5 1.4 5 3.3-2.2 3-5 3-5-1.1-5-3" /></svg>)
+  if (name === 'user') return (<svg {...common}><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5" /></svg>)
+  return null
+}
 
 // Short two-tone "tun" ding via the Web Audio API — no audio file needed.
 // Browsers only allow sound after the user has interacted with the page,
@@ -79,6 +92,17 @@ function playDing(ctx) {
   } catch {
     // Ignore — the badge still shows without sound.
   }
+}
+
+// Initials for the gold avatar circles ("Ahmed Raza" -> "AR").
+export function initials(name) {
+  return (name || '?')
+    .split(' ')
+    .map((w) => w[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join('')
+    .toUpperCase()
 }
 
 export default function AdminPage() {
@@ -121,7 +145,7 @@ export default function AdminPage() {
   const soundOnRef = useRef(soundOn)
   const audioCtxRef = useRef(null)
   const prevUnreadRef = useRef(null)
-  // Live message pop-up (Faraz's new requirement): when a driver message
+  // Live message pop-up (Faraz's requirement): when a driver message
   // arrives while the panel is open — on ANY tab, not just Messages — a
   // banner pops up at the top of the screen with the driver's name +
   // message preview, next to the badge and the "tun" ding. Tapping it
@@ -235,11 +259,6 @@ export default function AdminPage() {
   // screen with the driver's name + message preview, on whatever tab
   // Faraz has open. The first load only sets the baseline, so messages
   // that were already there do not ding or pop up.
-  // `quiet` = a background poll: it never flashes an error (a failed poll
-  // just tries again next cycle), and state only updates when the data
-  // actually changed, so the list never flickers or re-renders for
-  // nothing. The badge, the ding and the pop-up still run off the fresh
-  // response, so new messages stay noticeable.
   const loadThreads = useCallback(async (quiet = false) => {
     try {
       const ts = await api.listThreads()
@@ -338,12 +357,7 @@ export default function AdminPage() {
     }
   }
 
-  // Jobs + weeks, silently refreshed every 15s while the panel is open:
-  // a job a driver just accepted, or a week that just appeared, shows up
-  // on its own. No loading indicator on polls, no error flash — a failed
-  // poll just retries next cycle — and state only updates when the data
-  // actually changed, so the list never flickers or jumps while Faraz is
-  // looking at it.
+  // Jobs + weeks, silently refreshed every 15s while the panel is open.
   useEffect(() => {
     if (!unlocked || !week) return
     let cancelled = false
@@ -371,7 +385,14 @@ export default function AdminPage() {
     setPosting(true)
     try {
       for (const row of rows) await api.createJob(row)
-      setNotice(rows.length > 1 ? `${rows.length} jobs posted to drivers.` : 'Job posted — drivers can see it now.')
+      const assigned = rows[0] && rows[0].driverId ? drivers.find((d) => d.id === rows[0].driverId) : null
+      setNotice(
+        assigned
+          ? `Job posted straight to ${assigned.name}.`
+          : rows.length > 1
+            ? `${rows.length} jobs posted to drivers.`
+            : 'Job posted — drivers can see it now.',
+      )
       reset()
       const [ds, ws] = await Promise.all([api.listDrivers(true), api.listWeeks()])
       setDrivers(ds)
@@ -390,10 +411,7 @@ export default function AdminPage() {
     }
   }
 
-  // Job fulfillment: Faraz taps "Job fulfilled" / "Job not fulfilled" on
-  // an accepted job. The driver sees the same state in My Jobs ("Fulfilled"
-  // or the persistent "Job not fulfilled"). Only a done/not-done marker —
-  // pay, owed/paid and the estimate totals never change.
+  // Job fulfillment: Faraz taps "Job fulfilled" / "GNF" on an accepted job.
   async function setJobFulfilled(job, fulfilled) {
     if (job.fulfilled === fulfilled) return
     try {
@@ -433,7 +451,6 @@ export default function AdminPage() {
 
   // Set/change/clear one driver's User ID and/or PIN, from their panel's
   // login strip. Called by the strip's auto-save (on edit, no Save button).
-  // Returns the updated driver so the strip can show "✓ Updated".
   async function saveDriverLogin(id, patch) {
     try {
       const updated = await api.updateDriver(id, patch)
@@ -446,8 +463,8 @@ export default function AdminPage() {
   }
 
   // Open a driver's panel in the Drivers tab: load that driver's accepted
-  // jobs (their covered jobs) once, then group them into Weekly / Daily
-  // sections with individual job rows. Tapping again closes the panel.
+  // jobs once, then group them into Weekly / Daily sections with individual
+  // job rows. Tapping again closes the panel.
   async function toggleDriverPanel(driver) {
     if (openDriverId === driver.id) {
       setOpenDriverId(null)
@@ -465,9 +482,6 @@ export default function AdminPage() {
   }
 
   // Job payment: Faraz taps Paid / Unpaid on an accepted job (Jobs tab).
-  // Auto-saves on tap; the driver sees the same state in My Jobs. Only a
-  // pay marker — the Estimate totals never change on this tap (settle is
-  // still the bulk action in the Estimate tab).
   async function setJobPayment(job, paymentStatus) {
     if (job.paymentStatus === paymentStatus) return
     try {
@@ -500,6 +514,18 @@ export default function AdminPage() {
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
     .slice(0, 5)
 
+  // Weeks tab data: month total (current month, accepted jobs) + per-week
+  // job counts and driver counts (distinct drivers per week, from the
+  // accepted jobs). Progress bars are relative to the biggest week.
+  const monthJobs = acceptedAll.filter((j) => j.date.slice(0, 7) === thisMonth)
+  const monthLabel = new Date(`${thisMonth}-01T00:00:00`).toLocaleDateString('en-AU', { month: 'long', year: 'numeric' })
+  const monthDrivers = new Set(monthJobs.map((j) => j.driverId)).size
+  const latestWeekStart = weeks.length ? weeks[weeks.length - 1].weekStart : null
+  const maxWeekTotal = Math.max(0, ...weeks.map((w) => w.total))
+  function driversInWeek(weekStart) {
+    return new Set(acceptedAll.filter((j) => j.weekStart === weekStart).map((j) => j.driverId)).size
+  }
+
   if (!unlocked) {
     return (
       <section className="page page-admin">
@@ -511,20 +537,24 @@ export default function AdminPage() {
 
   return (
     <section className="page page-admin">
-      <p className="eyebrow">Faraz · Admin</p>
-      <div className="page-head">
-        <h2>Admin Portal</h2>
-        <div className="page-head-actions">
-          <button
-            type="button"
-            className="btn btn-outline btn-small"
-            onClick={toggleSound}
-            title={soundOn ? 'Mute the new-message sound' : 'Unmute the new-message sound'}
-          >
-            Sound: {soundOn ? 'On' : 'Off'}
-          </button>
-          <PinBar onUnlock={() => setUnlocked(true)} />
-        </div>
+      {/* Screenshot header: DRIVER JOBS + gold F avatar (opens the profile
+          menu). The sound toggle + PIN lock sit in a slim row under it. */}
+      <div className="screen-head">
+        <h2 className="screen-head-title">Driver Jobs</h2>
+        <button
+          type="button"
+          className="avatar"
+          onClick={() => window.dispatchEvent(new Event('ek415:open-menu'))}
+          aria-label="Admin profile menu"
+        >
+          F
+        </button>
+      </div>
+      <div className="page-head-actions">
+        <button type="button" className="btn btn-ghost btn-small" onClick={toggleSound} title={soundOn ? 'Mute the new-message sound' : 'Unmute the new-message sound'}>
+          Sound: {soundOn ? 'On' : 'Off'}
+        </button>
+        <PinBar onUnlock={() => setUnlocked(true)} />
       </div>
       {error && <p className="error">{error}</p>}
       {notice && <p className="notice">{notice}</p>}
@@ -577,8 +607,10 @@ export default function AdminPage() {
 
       {tab === 'home' && (
         <div className="dash">
-          <p className="dash-greet">Assalamualaikum, Faraz</p>
-          <p className="muted">{fmtDate(today)}</p>
+          <div>
+            <p className="dash-greet">Assalamualaikum, Faraz</p>
+            <p className="dash-date">{fmtDate(today)}</p>
+          </div>
           <div className="stat-row">
             <div className="stat">
               <span>Today</span>
@@ -592,90 +624,79 @@ export default function AdminPage() {
               <span>This Month</span>
               <strong>{fmtMoney(monthTotal)}</strong>
             </div>
-            <div className="stat">
+            <div className="stat gold-border">
               <span>Still Owed</span>
-              <strong className="gold">{fmtMoney(owedTotal)}</strong>
+              <strong>{fmtMoney(owedTotal)}</strong>
             </div>
           </div>
           <div className="dash-actions">
             <button type="button" className="btn btn-gold" onClick={() => setTab('post')}>
-              ＋ Post a Job
+              + Post a Job
             </button>
             <button type="button" className="btn btn-outline" onClick={() => setTab('drivers')}>
-              ＋ Add Driver
-            </button>
-            <button type="button" className="btn btn-outline" onClick={() => setTab('estimate')}>
-              Estimate — pay summary →
+              + Add Driver
             </button>
           </div>
           <div className="card">
-            <h3>Recent jobs</h3>
+            <div className="section-head">
+              <h3>Recent jobs</h3>
+              <button type="button" className="see-all" onClick={() => setTab('jobs')}>
+                See all
+              </button>
+            </div>
             {recentJobs.length === 0 ? (
               <p className="muted">No accepted jobs yet — post a job and a driver will pick it up.</p>
             ) : (
               <ul className="recent-list">
                 {recentJobs.map((j) => (
-                  <li key={j.id}>
-                    <span className="recent-ava" aria-hidden="true">{(j.driverName || '?').slice(0, 2).toUpperCase()}</span>
+                  <li key={j.id} className="recent-job">
+                    <span className="recent-ava" aria-hidden="true">{initials(j.driverName)}</span>
                     <span className="recent-main">
                       <strong>{j.driverName || '—'}</strong>
                       <span className="muted small">
                         {j.pickup ? `${j.pickup} → ` : ''}
-                        {j.dropoff || j.suburb} · {fmtDay(j.date)}
-                        {j.time ? ` · ${j.time}` : ''}
+                        {j.dropoff || j.suburb}
                       </span>
                     </span>
-                    <span className="money">{fmtMoney(j.pay)}</span>
-                    <span className={`badge ${j.paymentStatus}`}>{j.paymentStatus}</span>
+                    <span className="recent-side">
+                      <span className="money">{fmtMoney(j.pay)}</span>
+                      <span className={`badge ${j.paymentStatus}`}>{j.paymentStatus === 'paid' ? 'Paid' : 'Owed'}</span>
+                    </span>
                   </li>
                 ))}
               </ul>
             )}
-            <button type="button" className="link-gold" onClick={() => setTab('jobs')}>
-              See all jobs →
+            <button type="button" className="link-gold" onClick={() => setTab('estimate')}>
+              Estimate — pay summary →
             </button>
           </div>
-          {weeks.length > 0 && (
-            <div className="card">
-              <h3>Weeks</h3>
-              <ul className="week-cards">
-                {weeks.map((w) => (
-                  <li key={w.weekStart}>
-                    <button
-                      type="button"
-                      className="week-card"
-                      onClick={() => {
-                        setWeek(w.weekStart)
-                        setTab('jobs')
-                      }}
-                    >
-                      <span className="week-card-label">{w.label}</span>
-                      <strong className="gold">{fmtMoney(w.total)}</strong>
-                      <span className="muted small">
-                        {fmtWeekRange(w.weekStart, w.weekEnd)} · {w.jobCount} jobs
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
         </div>
       )}
 
       {tab === 'post' && (
-        <div className="card">
-          <h3>Post a job</h3>
-          <p className="muted small">Posted jobs appear on the open board in the Drivers Job Portal — any driver can accept one.</p>
-          <JobForm showDriver={false} onSubmit={postJobs} submitLabel="Post job" submitting={posting} />
+        <div>
+          <div className="screen-head" style={{ marginBottom: '0.75rem' }}>
+            <button type="button" className="back-btn" onClick={() => setTab('home')} aria-label="Back to Home">
+              ‹
+            </button>
+            <h2 className="screen-head-title plain" style={{ flex: 1 }}>Post a Job</h2>
+          </div>
+          <p className="muted small">No driver picked? The job goes on the open board — any driver can accept it. Pick a driver chip to send it straight to them.</p>
+          <JobForm drivers={drivers} showDriver={false} onSubmit={postJobs} submitLabel="Post job" submitting={posting} />
         </div>
       )}
 
       {tab === 'drivers' && (
         <>
-          <div className="card">
-            <h3>Add driver</h3>
+          <div>
+            <div className="screen-head" style={{ marginBottom: '0.75rem' }}>
+              <button type="button" className="back-btn" onClick={() => setTab('home')} aria-label="Back to Home">
+                ‹
+              </button>
+              <h2 className="screen-head-title plain" style={{ flex: 1 }}>Add Driver</h2>
+            </div>
             <DriverForm
+              drivers={drivers}
               onSave={async (data) => {
                 try {
                   const d = await api.createDriver(data)
@@ -688,7 +709,9 @@ export default function AdminPage() {
             />
           </div>
           <div className="card">
-            <h3>Drivers ({drivers.length})</h3>
+            <div className="section-head">
+              <h3>Drivers ({drivers.length})</h3>
+            </div>
             <p className="muted small">
               Tap a driver&apos;s name to open their panel — their User ID and PIN, how many jobs they covered, and
               their Weekly, Monthly and Daily jobs in separate sections, each job on its own row.
@@ -698,7 +721,7 @@ export default function AdminPage() {
               className="driver-search"
               value={driverSearch}
               onChange={(e) => setDriverSearch(e.target.value)}
-              placeholder="⌕ Search name or suburb…"
+              placeholder="Search name or suburb…"
               aria-label="Search drivers"
             />
             {drivers.length === 0 ? (
@@ -713,19 +736,19 @@ export default function AdminPage() {
                       d.name.toLowerCase().includes(q) ||
                       (d.username || '').toLowerCase().includes(q) ||
                       (d.vehicle || '').toLowerCase().includes(q) ||
+                      (d.homeSuburb || '').toLowerCase().includes(q) ||
                       (d.notes || '').toLowerCase().includes(q)
                     )
                   })
                   .map((d) => (
                     <li key={d.id} className={openDriverId === d.id ? 'open' : ''}>
                       <button type="button" className="driver-head" onClick={() => toggleDriverPanel(d)} aria-expanded={openDriverId === d.id}>
-                        <span className="driver-ava" aria-hidden="true">
-                          {d.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}
-                        </span>
+                        <span className="driver-ava" aria-hidden="true">{initials(d.name)}</span>
                         <span className="driver-head-main">
                           <strong>{d.name}</strong>
                           <span className="muted small">
                             {d.username ? `@${d.username}` : 'No User ID yet'}
+                            {d.homeSuburb ? ` · ${d.homeSuburb}` : ''}
                             {d.vehicle ? ` · ${d.vehicle}` : ''}
                           </span>
                         </span>
@@ -750,6 +773,7 @@ export default function AdminPage() {
                 <div className="modal" onClick={(e) => e.stopPropagation()}>
                   <h3>Edit driver</h3>
                   <DriverForm
+                    drivers={drivers}
                     initial={editingDriver}
                     onSave={async (data) => {
                       try {
@@ -771,11 +795,24 @@ export default function AdminPage() {
       )}
 
       {tab === 'jobs' && (
-        <div className="card">
-          <h3>Jobs</h3>
+        <div>
+          <div className="screen-head" style={{ marginBottom: '0.75rem' }}>
+            <div style={{ flex: 1 }}>
+              <h2 className="screen-head-title plain">Jobs</h2>
+              <p className="screen-head-sub">Today · {fmtDay(today)} · you set the status</p>
+            </div>
+            <button
+              type="button"
+              className="avatar"
+              onClick={() => window.dispatchEvent(new Event('ek415:open-menu'))}
+              aria-label="Admin profile menu"
+            >
+              F
+            </button>
+          </div>
           {/* All Jobs / Drivers Jobs — two views of the same jobs. All Jobs
-              is the week-by-week table; Drivers Jobs lists every driver and
-              opens that driver's Daily / Weekly / Monthly detail. */}
+              is the week-by-week card list; Drivers Jobs lists every driver
+              and opens that driver's Daily / Weekly / Monthly detail. */}
           <div className="jobs-view-switch" role="tablist" aria-label="Jobs view">
             <button
               type="button"
@@ -798,58 +835,59 @@ export default function AdminPage() {
           </div>
           {jobsView === 'all' && (
             <>
-          <WeekPicker weeks={weeks} week={week} onChange={setWeek} />
-          {selectedWeek && (
-            <p className="muted">
-              {selectedWeek.label} · {fmtWeekRange(selectedWeek.weekStart, selectedWeek.weekEnd)} · {jobs.length} jobs ·{' '}
-              <strong className="gold">{fmtMoney(weekTotal)}</strong>
-            </p>
-          )}
-          <p className="muted small">
-            GNF = Job not fulfilled. Tap a FULFIL or PAY switch — it saves automatically, and the driver sees the
-            same state in My Jobs.
-          </p>
-          {jobs.length === 0 ? (
-            <p className="muted">No jobs in this week yet.</p>
-          ) : (
-            dayGroups.map((g) => (
-              <div key={g.date} className="day-group">
-                <div className="day-head">
-                  <span>{fmtDay(g.date)}</span>
-                  <span>
-                    {g.jobs.length} job{g.jobs.length !== 1 ? 's' : ''} · {fmtMoney(g.total)}
-                  </span>
-                </div>
-                <div className="table-scroll">
-                  <table className="jobs-table">
-                    <thead>
-                      <tr>
-                        <th>Accepted by</th>
-                        <th>Route / suburb</th>
-                        <th>Time</th>
-                        <th>Pay</th>
-                        <th>Status</th>
-                        <th></th>
-                      </tr>
-                    </thead>
-                    <tbody>
+              <WeekPicker weeks={weeks} week={week} onChange={setWeek} />
+              {selectedWeek && (
+                <p className="muted">
+                  {selectedWeek.label} · {fmtWeekRange(selectedWeek.weekStart, selectedWeek.weekEnd)} · {jobs.length} jobs ·{' '}
+                  <strong className="gold">{fmtMoney(weekTotal)}</strong>
+                </p>
+              )}
+              <p className="muted small">
+                GNF = Job not fulfilled. Tap a FULFIL or PAY switch — it saves automatically, and the driver sees the
+                same state in My Jobs.
+              </p>
+              {jobs.length === 0 ? (
+                <p className="muted">No jobs in this week yet.</p>
+              ) : (
+                dayGroups.map((g) => (
+                  <div key={g.date} className="day-group">
+                    <div className="day-head">
+                      <span>{fmtDay(g.date)}</span>
+                      <span>
+                        {g.jobs.length} job{g.jobs.length !== 1 ? 's' : ''} · {fmtMoney(g.total)}
+                      </span>
+                    </div>
+                    <div className="admin-job-cards">
                       {g.jobs.map((job) => (
-                        <tr key={job.id}>
-                          <td>
-                            {job.status === 'accepted' ? (
-                              <span>
-                                Accepted by <strong className="gold">{job.driverName}</strong>
-                                {/* Fulfillment switch — two options, the
-                                    current one highlighted. Only Faraz
-                                    controls it; the driver sees the same
-                                    state in My Jobs. The not-fulfilled side
-                                    is the short label "GNF" (Job not
-                                    fulfilled) — the full wording would
-                                    overflow the cell on a phone. */}
-                                <span className="fulfill-switch" role="group" aria-label={`Fulfillment for ${job.suburb} job`}>
+                        <div key={job.id} className="admin-job-card">
+                          <div className="admin-job-head">
+                            <span className="driver-ava" aria-hidden="true">{initials(job.driverName)}</span>
+                            <span className="admin-job-name">
+                              <strong>{job.driverName || 'Not accepted yet'}</strong>
+                              <span className="muted small">
+                                {job.time ? `${job.time} · ` : ''}
+                                {job.pickup ? `${job.pickup} → ` : ''}
+                                {job.dropoff || job.suburb}
+                              </span>
+                            </span>
+                            <span className="money">{fmtMoney(job.pay)}</span>
+                          </div>
+                          {job.status === 'accepted' ? (
+                            <>
+                              <div className="admin-job-switch">
+                                <span>Fulfil</span>
+                                <span className="pill-switch" role="group" aria-label={`Fulfillment for ${job.suburb} job`}>
                                   <button
                                     type="button"
-                                    className={job.fulfilled ? 'fulfill-opt' : 'fulfill-opt gnf-on'}
+                                    className={job.fulfilled ? 'pill-opt fulfilled-on' : 'pill-opt'}
+                                    aria-pressed={job.fulfilled}
+                                    onClick={() => setJobFulfilled(job, true)}
+                                  >
+                                    ✓ Job fulfilled
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={job.fulfilled ? 'pill-opt' : 'pill-opt gnf-on'}
                                     aria-pressed={!job.fulfilled}
                                     title="Job not fulfilled"
                                     aria-label="Job not fulfilled"
@@ -857,73 +895,47 @@ export default function AdminPage() {
                                   >
                                     ✕ GNF
                                   </button>
+                                </span>
+                              </div>
+                              <div className="admin-job-switch">
+                                <span>Pay</span>
+                                <span className="pill-switch" role="group" aria-label={`Payment for ${job.suburb} job`}>
                                   <button
                                     type="button"
-                                    className={job.fulfilled ? 'fulfill-opt fulfilled-on' : 'fulfill-opt'}
-                                    aria-pressed={job.fulfilled}
-                                    onClick={() => setJobFulfilled(job, true)}
+                                    className={job.paymentStatus === 'paid' ? 'pill-opt paid-on' : 'pill-opt'}
+                                    aria-pressed={job.paymentStatus === 'paid'}
+                                    onClick={() => setJobPayment(job, 'paid')}
                                   >
-                                    ✓ Job fulfilled
+                                    ✓ Paid
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={job.paymentStatus === 'owed' ? 'pill-opt unpaid-on' : 'pill-opt'}
+                                    aria-pressed={job.paymentStatus === 'owed'}
+                                    onClick={() => setJobPayment(job, 'owed')}
+                                  >
+                                    ✕ Unpaid
                                   </button>
                                 </span>
-                              </span>
-                            ) : (
-                              <span className="muted">Not accepted yet</span>
-                            )}
-                          </td>
-                          <td className="wrap">
-                            {job.pickup ? `${job.pickup} → ` : ''}
-                            {job.dropoff || job.suburb}
-                            <span className="muted"> · {job.suburb}</span>
-                            {job.details && <div className="muted small">{job.details}</div>}
-                          </td>
-                          <td className="time">{job.time || '—'}</td>
-                          <td className="money">{fmtMoney(job.pay)}</td>
-                          <td>
-                            <span className={`badge ${job.status}`}>{job.status}</span>{' '}
-                            {/* PAY switch — Paid / Unpaid per job, auto-save
-                                on tap. Same state shows on the driver side
-                                in My Jobs. Posted jobs (not accepted yet)
-                                just show their payment badge. */}
-                            {job.status === 'accepted' ? (
-                              <span className="pay-switch" role="group" aria-label={`Payment for ${job.suburb} job`}>
-                                <button
-                                  type="button"
-                                  className={job.paymentStatus === 'paid' ? 'pay-opt paid-on' : 'pay-opt'}
-                                  aria-pressed={job.paymentStatus === 'paid'}
-                                  onClick={() => setJobPayment(job, 'paid')}
-                                >
-                                  ✓ Paid
-                                </button>
-                                <button
-                                  type="button"
-                                  className={job.paymentStatus === 'owed' ? 'pay-opt unpaid-on' : 'pay-opt'}
-                                  aria-pressed={job.paymentStatus === 'owed'}
-                                  onClick={() => setJobPayment(job, 'owed')}
-                                >
-                                  ✕ Unpaid
-                                </button>
-                              </span>
-                            ) : (
-                              <span className={`badge ${job.paymentStatus}`}>{job.paymentStatus}</span>
-                            )}
-                          </td>
-                          <td className="row-actions">
+                              </div>
+                            </>
+                          ) : (
+                            <span className="badge posted">Not accepted yet</span>
+                          )}
+                          <div className="row-actions">
                             <button type="button" className="btn btn-outline btn-small" onClick={() => setEditingJob(job)}>
                               Edit
                             </button>
                             <button type="button" className="btn btn-danger btn-small" onClick={() => deleteJob(job)}>
                               Delete
                             </button>
-                          </td>
-                        </tr>
+                          </div>
+                        </div>
                       ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            ))
-          )}
+                    </div>
+                  </div>
+                ))
+              )}
             </>
           )}
           {jobsView === 'drivers' && (
@@ -946,13 +958,12 @@ export default function AdminPage() {
                           onClick={() => toggleDriverPanel(d)}
                           aria-expanded={openDriverId === d.id}
                         >
-                          <span className="driver-ava" aria-hidden="true">
-                            {d.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}
-                          </span>
+                          <span className="driver-ava" aria-hidden="true">{initials(d.name)}</span>
                           <span className="driver-head-main">
                             <strong>{d.name}</strong>
                             <span className="muted small">
                               {d.username ? `@${d.username}` : 'No User ID yet'}
+                              {d.homeSuburb ? ` · ${d.homeSuburb}` : ''}
                               {d.vehicle ? ` · ${d.vehicle}` : ''}
                             </span>
                           </span>
@@ -981,6 +992,66 @@ export default function AdminPage() {
         </div>
       )}
 
+      {tab === 'weeks' && (
+        <div>
+          <div className="screen-head" style={{ marginBottom: '0.75rem' }}>
+            <div style={{ flex: 1 }}>
+              <h2 className="screen-head-title plain">Weeks</h2>
+              <p className="screen-head-sub">{monthLabel}</p>
+            </div>
+            <button
+              type="button"
+              className="avatar"
+              onClick={() => window.dispatchEvent(new Event('ek415:open-menu'))}
+              aria-label="Admin profile menu"
+            >
+              F
+            </button>
+          </div>
+          <div className="weeks-list">
+            <div className="card week-total-card">
+              <span className="week-total-label">Month Total · {monthLabel.split(' ')[0]}</span>
+              <div className="week-total-amount">{fmtMoney(monthTotal)}</div>
+              <span className="week-total-meta">
+                {monthJobs.length} jobs · {monthDrivers} drivers
+              </span>
+            </div>
+            {weeks.length === 0 ? (
+              <p className="muted">No weeks yet — post a job and weeks appear here.</p>
+            ) : (
+              [...weeks].reverse().map((w) => (
+                <button
+                  key={w.weekStart}
+                  type="button"
+                  className={w.weekStart === latestWeekStart ? 'week-item current' : 'week-item'}
+                  onClick={() => {
+                    setWeek(w.weekStart)
+                    setTab('jobs')
+                    scrollMainToTop()
+                  }}
+                >
+                  <span className="week-item-head">
+                    <strong>
+                      {w.label} {w.weekStart === latestWeekStart && <span className="current-pill">Current</span>}
+                    </strong>
+                    <span className="money">{fmtMoney(w.total)}</span>
+                  </span>
+                  <span className="week-item-meta">
+                    {fmtWeekRange(w.weekStart, w.weekEnd).replace(/ \d{4}$/, '')} · {w.jobCount} jobs · {driversInWeek(w.weekStart)} drivers
+                  </span>
+                  <span className="week-progress" aria-hidden="true">
+                    <span
+                      className="week-progress-fill"
+                      style={{ display: 'block', width: maxWeekTotal > 0 ? `${Math.round((w.total / maxWeekTotal) * 100)}%` : '0%' }}
+                    />
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
       {tab === 'estimate' && (
         <div className="estimate-embed">
           <EstimateView
@@ -996,33 +1067,56 @@ export default function AdminPage() {
 
       {tab === 'messages' && (
         <div className="card">
-          <h3>
-            Messages
-            {unreadCount > 0 && <span className="tab-badge"> {unreadCount} unread</span>}
-          </h3>
+          <div className="section-head">
+            <h3>
+              Messages
+              {unreadCount > 0 && <span className="tab-badge"> {unreadCount} unread</span>}
+            </h3>
+          </div>
           {selectedThread ? (
             <div className="chat-view">
-              <div className="chat-view-head">
-                <button type="button" className="btn btn-outline btn-small" onClick={() => setSelectedThread(null)}>
-                  ← All conversations
-                </button>
-                <strong>{threads.find((t) => t.driverId === selectedThread)?.driverName || 'Driver'}</strong>
-              </div>
+              {(() => {
+                const t = threads.find((x) => x.driverId === selectedThread)
+                const d = drivers.find((x) => x.id === selectedThread)
+                const name = t?.driverName || d?.name || 'Driver'
+                const suburb = d?.homeSuburb || null
+                return (
+                  <div className="chat-view-head">
+                    <button type="button" className="back-btn" onClick={() => setSelectedThread(null)} aria-label="All conversations">
+                      ‹
+                    </button>
+                    <span className="avatar sm static" aria-hidden="true">{initials(name)}</span>
+                    <span className="chat-head-info">
+                      <strong>{name}</strong>
+                      <span className="chat-head-online">
+                        <span className="online-dot" aria-hidden="true" />
+                        Online{suburb ? ` · ${suburb}` : ''}
+                      </span>
+                    </span>
+                    {d?.phone && (
+                      <a className="chat-head-call" href={`tel:${d.phone.replace(/\s/g, '')}`} aria-label={`Call ${name}`}>
+                        ☎
+                      </a>
+                    )}
+                  </div>
+                )
+              })()}
               {threadLoading && threadMessages.length === 0 ? (
                 <p className="muted">Loading conversation…</p>
               ) : threadMessages.length === 0 ? (
                 <p className="muted">No messages in this conversation yet.</p>
               ) : (
                 <ul className="chat-list">
+                  <li className="chat-day-pill">
+                    {threadMessages.length && threadMessages[0].createdAt.slice(0, 10) === today ? 'Today' : fmtDay(threadMessages[0]?.createdAt.slice(0, 10) || today)}
+                  </li>
                   {threadMessages.map((m) => (
                     <li key={m.id} className={m.senderRole === 'admin' ? 'chat-msg me' : 'chat-msg them'}>
-                      <span className="chat-who">
-                        {m.senderRole === 'admin'
-                          ? 'You'
-                          : threads.find((t) => t.driverId === selectedThread)?.driverName || 'Driver'}
-                      </span>
                       <span className="chat-body">{m.body}</span>
-                      <span className="chat-time">{fmtDateTime(m.createdAt)}</span>
+                      <span className="chat-time">
+                        {fmtDateTime(m.createdAt)}
+                        {m.senderRole === 'admin' ? ' ✓✓' : ''}
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -1032,12 +1126,12 @@ export default function AdminPage() {
                   type="text"
                   value={replyText}
                   onChange={(e) => setReplyText(e.target.value)}
-                  placeholder="Reply to this driver…"
+                  placeholder={`Message ${threads.find((t) => t.driverId === selectedThread)?.driverName?.split(' ')[0] || 'driver'}…`}
                   maxLength={2000}
                   required
                 />
-                <button type="submit" className="btn btn-gold" disabled={sendingReply}>
-                  {sendingReply ? 'Sending…' : 'Send'}
+                <button type="submit" className="send-round" disabled={sendingReply} aria-label="Send message">
+                  ➤
                 </button>
               </form>
             </div>
@@ -1054,19 +1148,22 @@ export default function AdminPage() {
                   {threads.map((t) => (
                     <li key={t.driverId}>
                       <button type="button" className="thread-item" onClick={() => openThread(t.driverId)}>
-                        <span className="thread-name">
-                          <strong>{t.driverName}</strong>
-                          {t.unreadCount > 0 && <span className="tab-badge">{t.unreadCount}</span>}
-                        </span>
-                        <span className="thread-last">{t.lastBody || 'No messages yet'}</span>
-                        <span className="muted small">
-                          {t.messageCount > 0 ? (
-                            <>
-                              {fmtDateTime(t.lastAt)} · {t.messageCount} message{t.messageCount !== 1 ? 's' : ''}
-                            </>
-                          ) : (
-                            'Tap to start the conversation'
-                          )}
+                        <span className="avatar sm static" aria-hidden="true">{initials(t.driverName)}</span>
+                        <span className="thread-item-main">
+                          <span className="thread-name">
+                            <strong>{t.driverName}</strong>
+                            {t.unreadCount > 0 && <span className="tab-badge">{t.unreadCount}</span>}
+                          </span>
+                          <span className="thread-last">{t.lastBody || 'No messages yet'}</span>
+                          <span className="muted small">
+                            {t.messageCount > 0 ? (
+                              <>
+                                {fmtDateTime(t.lastAt)} · {t.messageCount} message{t.messageCount !== 1 ? 's' : ''}
+                              </>
+                            ) : (
+                              'Tap to start the conversation'
+                            )}
+                          </span>
                         </span>
                       </button>
                     </li>
@@ -1078,10 +1175,10 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* Mobile bottom bar: Home · Drivers · Post (round gold + button,
-          raised in the centre) · Jobs · Chat — fixed at the bottom so
-          Faraz can switch without scrolling back up. On phones the top
-          tab row hides and this bar takes over (see index.css). */}
+      {/* Mobile bottom bar (screenshot): Home · Drivers · Post (round gold
+          + button, raised in the centre) · Weeks · Chat — fixed at the
+          bottom so Faraz can switch without scrolling back up. On phones
+          the top tab row hides and this bar takes over. */}
       <nav className="bottombar" aria-label="Admin sections">
         <div className="bottombar-inner">
           {BOTTOM_TABS.map((t) =>
@@ -1111,6 +1208,7 @@ export default function AdminPage() {
                   scrollMainToTop()
                 }}
               >
+                <BarIcon name={t.icon} />
                 {t.label}
                 {t.id === 'messages' && unreadCount > 0 && <span className="tab-badge">{unreadCount}</span>}
               </button>
@@ -1232,6 +1330,7 @@ function DriverPanel({ driver, jobs, weeks, onSaveLogin, onEdit, onDelete }) {
         <strong>{driver.name}</strong>
         <span className="muted small">
           {driver.username ? `@${driver.username}` : 'No User ID yet'}
+          {driver.homeSuburb ? ` · ${driver.homeSuburb}` : ''}
           {driver.phone ? ` · ${driver.phone}` : ''}
           {driver.vehicle ? ` · ${driver.vehicle}` : ''}
         </span>
@@ -1476,14 +1575,32 @@ function DriverLoginStrip({ driver, onSave }) {
   )
 }
 
-function DriverForm({ initial, onSave, onCancel }) {
+// Add Driver form (screenshot 04): FULL NAME, PHONE, VEHICLE, HOME SUBURB
+// (field + quick-pick chips), NOTES — then, in Add mode only, the User ID
+// and login PIN, both typed by Faraz (nothing auto-generated). In Edit
+// mode the login strip in the driver's panel is used instead.
+function DriverForm({ initial, drivers = [], onSave, onCancel }) {
   const [name, setName] = useState(initial?.name || '')
   const [phone, setPhone] = useState(initial?.phone || '')
   const [vehicle, setVehicle] = useState(initial?.vehicle || '')
+  const [homeSuburb, setHomeSuburb] = useState(initial?.homeSuburb || '')
   const [notes, setNotes] = useState(initial?.notes || '')
   const [username, setUsername] = useState('')
   const [pin, setPin] = useState('')
   const [saving, setSaving] = useState(false)
+
+  // Quick-pick chips for Home Suburb: the suburbs the other drivers live
+  // in, most common first, then the usual airport-run bases.
+  const chipSuburbs = (() => {
+    const counts = new Map()
+    for (const d of drivers) {
+      const s = (d.homeSuburb || '').trim()
+      if (s) counts.set(s, (counts.get(s) || 0) + 1)
+    }
+    const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([s]) => s)
+    for (const s of ['Parramatta', 'Auburn', 'Blacktown']) if (!ranked.includes(s)) ranked.push(s)
+    return ranked.slice(0, 6)
+  })()
 
   async function submit(e) {
     e.preventDefault()
@@ -1493,6 +1610,7 @@ function DriverForm({ initial, onSave, onCancel }) {
       name: name.trim(),
       phone: phone.trim(),
       vehicle: vehicle.trim(),
+      homeSuburb: homeSuburb.trim(),
       notes: notes.trim(),
       // Add mode only: the User ID and login PIN, both typed by Faraz —
       // nothing is auto-generated. When editing, the login strip in the
@@ -1509,6 +1627,7 @@ function DriverForm({ initial, onSave, onCancel }) {
       setName('')
       setPhone('')
       setVehicle('')
+      setHomeSuburb('')
       setNotes('')
       setUsername('')
       setPin('')
@@ -1517,22 +1636,41 @@ function DriverForm({ initial, onSave, onCancel }) {
 
   return (
     <form className="driver-form" onSubmit={submit}>
-      <div className="form-grid">
+      <div className="form-grid" style={{ gridTemplateColumns: '1fr' }}>
         <label>
-          Name *
+          Full Name *
           <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Driver name" required />
         </label>
         <label>
           Phone
-          <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="04xx xxx xxx" />
+          <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="04XX XXX XXX" />
         </label>
         <label>
           Vehicle
-          <input type="text" value={vehicle} onChange={(e) => setVehicle(e.target.value)} placeholder="e.g. Toyota Camry" />
+          <input type="text" value={vehicle} onChange={(e) => setVehicle(e.target.value)} placeholder="Toyota Camry · White" />
         </label>
         <label>
+          Home Suburb
+          <SuburbInput value={homeSuburb} onChange={setHomeSuburb} placeholder="e.g. Parramatta" inputId={initial ? 'edit-home-suburb' : 'home-suburb'} />
+        </label>
+        {chipSuburbs.length > 0 && (
+          <div className="chip-row" role="group" aria-label="Pick a home suburb">
+            {chipSuburbs.map((s) => (
+              <button
+                key={s}
+                type="button"
+                className={homeSuburb.trim().toLowerCase() === s.toLowerCase() ? 'chip active' : 'chip'}
+                aria-pressed={homeSuburb.trim().toLowerCase() === s.toLowerCase()}
+                onClick={() => setHomeSuburb(s)}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+        )}
+        <label>
           Notes
-          <input type="text" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Anything to note" />
+          <textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Airport runs preferred…" rows={2} />
         </label>
         {!initial && (
           <>
@@ -1556,7 +1694,7 @@ function DriverForm({ initial, onSave, onCancel }) {
                 autoComplete="off"
               />
             </label>
-            <p className="muted small span-2">
+            <p className="muted small">
               Driver login — you set it yourself. Nothing is auto-generated — you type both. The driver signs in with
               exactly these; change them any time in the driver&apos;s panel below.
             </p>
@@ -1569,7 +1707,7 @@ function DriverForm({ initial, onSave, onCancel }) {
             Cancel
           </button>
         )}
-        <button type="submit" className="btn btn-gold" disabled={saving}>
+        <button type="submit" className="btn btn-gold btn-big" disabled={saving} style={{ width: '100%' }}>
           {saving ? 'Saving…' : initial ? 'Save changes' : 'Add driver'}
         </button>
       </div>

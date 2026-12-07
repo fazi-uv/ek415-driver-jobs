@@ -2,16 +2,27 @@ import { useState } from 'react'
 import SuburbInput from './SuburbInput.jsx'
 import { todayISO } from '../lib.js'
 
-// Shared job form. One row = one job.
-// - Admin posts: each row is sent as-is (default status "posted"). The post
-//   form has NO driver field (showDriver=false) — the job is unassigned and
-//   appears on the open board in the Drivers Portal.
-// - Estimate manual add: rows are sent with status "accepted", source "manual"
-//   so they appear in the totals immediately (API.md). The driver field stays
-//   (showDriver=true) — a manual entry belongs to a driver from the start.
-// "Add more" appends a blank row; each row can be removed (when > 1 row).
-// `onSubmit(rows)` receives the cleaned rows [{driverId, date, pickup, dropoff,
-// suburb, details, pay, ...extra}]. `extra` is merged into every row.
+// Shared job form — one row = one job, layout as in screenshot 05
+// (Post a Job): DRIVER chips, PICKUP / DROP-OFF with address
+// suggestions, SUBURB, then DATE / TIME / PAY / NOTE.
+// - Admin posts (showDriver=false): the DRIVER chips are OPTIONAL —
+//   no chip = the job goes to the open board, any driver can accept it.
+//   Tapping a chip assigns the job straight to that driver (status
+//   "accepted", driverId set); tapping the same chip again clears it.
+//   "+ More" shows every driver, not just the first three.
+// - Estimate manual add (showDriver=true): the driver select stays —
+//   a manual entry belongs to a driver from the start, so a driver is
+//   required there.
+// `onSubmit(rows)` receives the cleaned rows [{driverId, date, pickup,
+// dropoff, suburb, details, pay, ...extra}]. `extra` is merged into
+// every row. "Add more" appends a blank row; each row can be removed
+// (when > 1 row).
+function shortName(name) {
+  const parts = (name || '').trim().split(/\s+/)
+  if (parts.length < 2) return parts[0] || '—'
+  return `${parts[0]} ${parts[1][0]}.`
+}
+
 export default function JobForm({
   drivers,
   onSubmit,
@@ -34,6 +45,7 @@ export default function JobForm({
   })
   const [rows, setRows] = useState(initialRows && initialRows.length ? initialRows : [blankRow()])
   const [error, setError] = useState('')
+  const [showAllDrivers, setShowAllDrivers] = useState(false)
 
   function setRow(i, patch) {
     setRows((rs) => rs.map((r, idx) => (idx === i ? { ...r, ...patch } : r)))
@@ -63,7 +75,9 @@ export default function JobForm({
         return setError(`${label}Pay must be $0 or more.`)
       }
       cleaned.push({
-        driverId: showDriver ? r.driverId : null, // open board: no driver at post time
+        // Open board: no driver at post time. A chip-picked driver means
+        // the job is assigned to them at once (status "accepted").
+        driverId: r.driverId || null,
         date: r.date,
         time: r.time || null, // pickup time, HH:MM — optional
         pickup: r.pickup.trim(),
@@ -71,6 +85,7 @@ export default function JobForm({
         suburb: r.suburb.trim(),
         details: r.details.trim(),
         pay,
+        ...(r.driverId ? { status: 'accepted' } : {}),
         ...extra,
       })
     }
@@ -78,6 +93,8 @@ export default function JobForm({
       reset: () => setRows([blankRow()]),
     })
   }
+
+  const chipDrivers = showAllDrivers ? drivers : drivers.slice(0, 3)
 
   return (
     <form className="job-form" onSubmit={handleSubmit}>
@@ -92,8 +109,8 @@ export default function JobForm({
             </div>
           )}
           <div className="form-grid">
-            {showDriver && (
-              <label>
+            {showDriver ? (
+              <label className="span-2">
                 Driver *
                 <select value={row.driverId} onChange={(e) => setRow(i, { driverId: e.target.value })} required>
                   <option value="">— Pick a driver —</option>
@@ -104,17 +121,45 @@ export default function JobForm({
                   ))}
                 </select>
               </label>
+            ) : (
+              <div className="span-2">
+                <span className="field-label">Driver</span>
+                {drivers.length === 0 ? (
+                  <p className="muted small">No drivers yet — add one in the Drivers tab first, or post without a driver and any driver can accept it.</p>
+                ) : (
+                  <div className="chip-row" role="group" aria-label="Assign to a driver (optional)">
+                    {chipDrivers.map((d) => (
+                      <button
+                        key={d.id}
+                        type="button"
+                        className={row.driverId === d.id ? 'chip active' : 'chip'}
+                        aria-pressed={row.driverId === d.id}
+                        onClick={() => setRow(i, { driverId: row.driverId === d.id ? '' : d.id })}
+                      >
+                        {shortName(d.name)}
+                      </button>
+                    ))}
+                    {drivers.length > 3 && (
+                      <button
+                        type="button"
+                        className="chip"
+                        onClick={() => setShowAllDrivers((s) => !s)}
+                        aria-expanded={showAllDrivers}
+                      >
+                        {showAllDrivers ? '− Less' : '+ More'}
+                      </button>
+                    )}
+                  </div>
+                )}
+                <p className="muted small" style={{ margin: '0.4rem 0 0' }}>
+                  {row.driverId
+                    ? 'This job goes straight to the driver you picked.'
+                    : 'No driver picked — the job goes on the open board and any driver can accept it.'}
+                </p>
+              </div>
             )}
-            <label>
-              Date *
-              <input type="date" value={row.date} onChange={(e) => setRow(i, { date: e.target.value })} required />
-            </label>
-            <label>
-              Time
-              <input type="time" value={row.time} onChange={(e) => setRow(i, { time: e.target.value })} />
-            </label>
-            <label>
-              Pickup
+            <label className="span-2">
+              Pickup — Start typing an address
               <SuburbInput
                 value={row.pickup}
                 onChange={(v) => setRow(i, { pickup: v })}
@@ -123,8 +168,8 @@ export default function JobForm({
                 inputId={`pickup-${i}`}
               />
             </label>
-            <label>
-              Drop-off
+            <label className="span-2">
+              Drop-off — Start typing an address
               <SuburbInput
                 value={row.dropoff}
                 onChange={(v) => setRow(i, { dropoff: v })}
@@ -141,6 +186,14 @@ export default function JobForm({
                 required
                 inputId={`suburb-${i}`}
               />
+            </label>
+            <label>
+              Date *
+              <input type="date" value={row.date} onChange={(e) => setRow(i, { date: e.target.value })} required />
+            </label>
+            <label>
+              Time
+              <input type="time" value={row.time} onChange={(e) => setRow(i, { time: e.target.value })} />
             </label>
             <label>
               Pay ($) *
@@ -174,7 +227,7 @@ export default function JobForm({
             + Add more
           </button>
         )}
-        <button type="submit" className="btn btn-gold" disabled={submitting}>
+        <button type="submit" className="btn btn-gold btn-big" disabled={submitting} style={{ width: '100%' }}>
           {submitting ? 'Saving…' : submitLabel}
         </button>
       </div>

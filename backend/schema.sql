@@ -19,6 +19,10 @@ CREATE TABLE IF NOT EXISTS drivers (
   phone TEXT NOT NULL DEFAULT '',
   vehicle TEXT NOT NULL DEFAULT '',
   notes TEXT NOT NULL DEFAULT '',
+  home_suburb TEXT,               -- driver's home base, picked in Add
+                                  -- Driver (screenshot 04: HOME SUBURB with
+                                  -- quick-pick chips). NULL = not set yet.
+                                  -- Shown in the driver panel + chat header.
   pin TEXT,                       -- driver's personal login PIN (plain text, so
                                   -- Faraz can see it in the Admin panel and give
                                   -- it to the driver; NULL = no PIN set yet, the
