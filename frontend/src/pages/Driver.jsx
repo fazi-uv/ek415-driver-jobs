@@ -3,6 +3,7 @@ import { api, getDriverLogin, setDriverLogin } from '../api.js'
 import { showToast } from '../notify.js'
 import { fmtMoney, fmtDateTime, fmtDay, fmtWeekRange, groupByDay, sameJSON, scrollMainToTop, sumPay, todayISO } from '../lib.js'
 import LoginPanel from '../components/LoginPanel.jsx'
+import BottomBar from '../components/BottomBar.jsx'
 import { WeekPicker, BarIcon, initials } from './Admin.jsx'
 
 // /driver — Drivers Job Portal (drivers only), layout as in screenshots
@@ -736,9 +737,11 @@ export default function DriverPage() {
       )}
 
       {/* Mobile bottom bar (screenshot 08/09): My Jobs · Earnings · Chat ·
-          Profile — fixed at the bottom. Profile opens the side menu. */}
-      <nav className="bottombar" aria-label="Driver sections">
-        <div className="bottombar-inner">
+          Profile. Auto-hiding (Faraz, 7 Dec 2026): hidden by default so
+          it never covers content — the slim "Menu" handle at the bottom
+          edge slides it up, and it hides again when an item is picked or
+          after a few seconds idle. Profile opens the side menu. */}
+      <BottomBar label="Driver sections">
           {VIEWS.map((v) => (
             <button
               key={v.id}
@@ -758,8 +761,7 @@ export default function DriverPage() {
             <BarIcon name="user" />
             Profile
           </button>
-        </div>
-      </nav>
+      </BottomBar>
     </section>
   )
 }

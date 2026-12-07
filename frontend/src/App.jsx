@@ -95,6 +95,9 @@ function SideMenu({ open, onClose, title, subtitle, children }) {
 export default function App() {
   const [path, setPath] = useState(() => resolvePath(currentPath()))
   const [menuOpen, setMenuOpen] = useState(false)
+  // The admin's message-sound state — the Admin panel owns it and
+  // broadcasts 'ek415:sound-state'; the menu just shows the label.
+  const [adminSoundOn, setAdminSoundOn] = useState(true)
   // The logged-in driver (if any) — kept in sync with the driver page
   // through the 'ek415:driver-login-change' event.
   const [driverLogin, setDriverLoginState] = useState(() => getDriverLogin())
@@ -126,6 +129,14 @@ export default function App() {
     const open = () => setMenuOpen(true)
     window.addEventListener('ek415:open-menu', open)
     return () => window.removeEventListener('ek415:open-menu', open)
+  }, [])
+
+  // The Admin panel broadcasts its message-sound state so the profile
+  // menu label stays correct.
+  useEffect(() => {
+    const onSoundState = (e) => setAdminSoundOn(e.detail ? e.detail.soundOn !== false : true)
+    window.addEventListener('ek415:sound-state', onSoundState)
+    return () => window.removeEventListener('ek415:sound-state', onSoundState)
   }, [])
 
   // Register the push service worker once, so a notification can arrive
@@ -163,15 +174,20 @@ export default function App() {
     setDriverLogin(null)
     setDriverLoginState(null)
     window.dispatchEvent(new Event('ek415:driver-login-change'))
-    setMenuOpen(false)
-    go('/driver')
+    go('/')
   }
 
   function adminLock() {
-    // The admin panel listens for this and drops back to the PIN gate.
+    // The admin panel listens for this and drops back to the PIN gate;
+    // then straight back to the first login screen.
     setPin('')
     window.dispatchEvent(new Event('ek415:admin-lock'))
-    setMenuOpen(false)
+    go('/')
+  }
+
+  function adminToggleSound() {
+    // The Admin panel owns the sound state and toggles it.
+    window.dispatchEvent(new Event('ek415:toggle-sound'))
   }
 
   return (
@@ -215,7 +231,8 @@ export default function App() {
         </SideMenu>
       )}
 
-      {/* Admin side menu: lock / log out only. */}
+      {/* Admin side menu: sound toggle + lock / log out. Logging out
+          goes straight back to the first login screen. */}
       {isAdminPortal && (
         <SideMenu
           open={menuOpen}
@@ -224,6 +241,9 @@ export default function App() {
           subtitle="Admin · EK415"
         >
           <NotificationSettings role="admin" driverId={null} />
+          <button type="button" className="drawer-item" onClick={adminToggleSound}>
+            Sound: {adminSoundOn ? 'On' : 'Off'}
+          </button>
           <button type="button" className="drawer-item danger" onClick={adminLock}>
             Lock / Log out
           </button>

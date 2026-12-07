@@ -7,7 +7,8 @@
 
    Layout rules that stay: the PAGE never scrolls — the app is one
    stable viewport tall (svh) and only <main> scrolls internally;
-   the bottom bar stays fixed at the bottom. */
+   the bottom bar is auto-hiding (hidden by default, slim Menu handle
+   at the bottom edge slides it up). */
 
 :root {
   --black: #0b0b0c;
@@ -315,8 +316,13 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
 .pay-opt.unpaid-on { background: var(--gold); border-color: var(--gold); color: #111; }
 
 /* --- Mobile bottom bar: icons + labels, Post (+) raised in the centre.
-   Fixed at the bottom; on phones the top tab row hides and this takes
-   over section switching. --- */
+   Auto-hiding (Faraz, 7 Dec 2026): hidden by default — slid down out
+   of view — so it never covers content; the slim "Menu" handle at the
+   bottom edge slides it up, and it hides again when an item is picked
+   or after a few seconds idle. While hidden the page has NO bottom
+   padding (full-screen content); the padding only applies while the
+   bar is visible (html.bottombar-visible). On phones the top tab row
+   hides and this takes over section switching. --- */
 .bottombar {
   display: none;
   position: fixed;
@@ -328,8 +334,42 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
   padding: 6px 8px calc(8px + env(safe-area-inset-bottom));
   background: #101012;
   border-top: 1px solid var(--border);
-  transform: translateZ(0);
+  transform: translateY(calc(100% + 32px));
+  transition: transform 0.28s ease;
   box-sizing: border-box;
+}
+.bottombar.visible { transform: translateY(0); }
+/* Slim handle at the bottom edge — the only way the bar comes up. */
+.bottombar-handle {
+  display: none;
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 0;
+  z-index: 40;
+  height: 20px;
+  padding: 0 16px;
+  align-items: center;
+  gap: 4px;
+  background: #101012;
+  color: var(--gold-bright);
+  border: 1px solid var(--border);
+  border-bottom: none;
+  border-radius: 10px 10px 0 0;
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+.bottombar-handle-chevron { font-size: 0.85rem; line-height: 1; }
+/* Transparent layer over the page while the bar is up — tapping
+   anywhere outside the bar hides it again. */
+.bottombar-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 39;
+  background: transparent;
 }
 .bottombar-inner { display: flex; gap: 0.25rem; max-width: 480px; margin: 0 auto; height: 100%; align-items: stretch; }
 .bottombar button {
@@ -383,8 +423,10 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
 
 @media (max-width: 720px) {
   .bottombar { display: block; }
+  .bottombar-handle { display: flex; }
+  .bottombar-backdrop { display: block; }
   .page-admin .tab-bar, .page-driver .tab-bar { display: none; }
-  main { padding-bottom: calc(64px + 2rem + env(safe-area-inset-bottom)); }
+  html.bottombar-visible main { padding-bottom: calc(64px + 2rem + env(safe-area-inset-bottom)); }
 }
 
 /* --- Login screen (screenshot 02): gold EK monogram, EK415, tagline,
@@ -464,6 +506,7 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
   background: var(--black-2); border: 1px solid var(--border); border-radius: var(--radius);
   padding: 0.85rem;
 }
+.recent-job-click { cursor: pointer; }
 .recent-ava {
   width: 44px; height: 44px; flex-shrink: 0; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
@@ -588,6 +631,32 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
 .pay-summary .stat strong { font-size: 1.05rem; }
 .pay-summary .stat small { color: var(--muted); font-size: 0.8rem; }
 
+/* Driver detail — full-screen window (Faraz, 7 Dec 2026): opens in-app
+   when a driver is tapped in the Drivers tab or Jobs → Drivers Jobs.
+   Covers the bottom bar and handle (z-index above them); its own
+   scroll, Back button at the top. Flat dark, thin borders, no glow. */
+.driver-detail-overlay {
+  position: fixed; inset: 0; z-index: 60;
+  display: flex; flex-direction: column; gap: 0.75rem;
+  padding: calc(0.75rem + env(safe-area-inset-top)) 1rem calc(1.5rem + env(safe-area-inset-bottom));
+  background: var(--black);
+  overflow-y: auto;
+  animation: view-in 0.25s ease-out;
+}
+.driver-detail-head { display: flex; align-items: flex-start; gap: 0.5rem; }
+.driver-detail-head .back-btn { flex-shrink: 0; }
+.driver-detail-overlay .jobs-view-switch { margin-bottom: 0; }
+/* Period summary card: big total, job count, Paid vs Still owed split. */
+.period-card { display: flex; flex-direction: column; gap: 0.15rem; }
+.period-total { font-size: 1.6rem; }
+.period-split {
+  display: flex; justify-content: space-between; gap: 0.5rem;
+  border-top: 1px solid var(--border); padding-top: 0.5rem; margin-top: 0.35rem;
+  font-size: 0.9rem; font-weight: 700;
+}
+.period-paid { color: var(--ok); }
+.period-owed { color: var(--gold-bright); }
+
 /* Jobs tab: All Jobs / Drivers Jobs switch. */
 .jobs-view-switch {
   display: flex; gap: 0.25rem; padding: 0.25rem; margin-bottom: 0.75rem;
@@ -697,6 +766,11 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
   padding: 1rem; overflow-y: auto;
 }
 .modal { background: var(--black-3); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.25rem; width: 100%; max-width: 640px; margin-top: 2rem; }
+/* Full job detail (Recent job tap): label/value rows. */
+.job-detail { margin: 0 0 1rem; display: flex; flex-direction: column; gap: 0.55rem; }
+.job-detail > div { display: flex; gap: 0.75rem; align-items: baseline; }
+.job-detail dt { flex: 0 0 5.5rem; color: var(--muted); font-size: 0.85rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+.job-detail dd { margin: 0; flex: 1; overflow-wrap: anywhere; }
 
 /* --- Phones (375px): every form field EQUAL — same width, same height,
    one clean single column. --- */

@@ -83,8 +83,18 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
 8. Profile menu + role separation: on `/driver` (logged in) there is NO
    Admin option anywhere — only the profile icon (top corner). Tap it →
    the side menu opens (name, My Jobs, Contact Us, Log out). Log out
-   returns to the driver login screen. On `/admin` the same icon opens a
-   menu with Lock / Log out → back to the login screen.
+   goes straight back to the FIRST login screen (landing, Admin/Driver
+   switch). On `/admin` the same icon opens a menu with Sound On/Off
+   (the new-message ding toggle) + Lock / Log out → also straight back
+   to the first login screen. The admin header itself carries NO lock
+   and NO sound control — both live only in the profile menu.
+8b. Drivers search (7 Dec 2026): the search box is EMPTY, placeholder
+   exactly "Search for driver" — no driver name inside it. Typing
+   filters the drivers list as before.
+8c. Recent Jobs (7 Dec 2026): tapping a Recent job on Home opens a full
+   job-detail window (driver, date/time, pickup → drop-off, suburb,
+   note, pay, Fulfilled/GNF + Paid/Unpaid). View only; changes happen
+   in Jobs.
 9. Chat: in `/driver` (logged in) tap Contact Us → the chat opens FULL
    SCREEN above the bottom menu bar, with a Back button. Send a test
    message → in `/admin` → Messages the driver shows a notification badge;
@@ -95,9 +105,24 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
    plays a short "tun" ding (after a first tap on the page); the Sound
    On/Off toggle is in the admin header.
 10. Mobile 375px: form fields all the same width (single column) and
-    height, no overflow; the bottom menu bar stays glued to the bottom
-    while scrolling, items evenly spaced; premium glass look throughout
-    (frosted cards, gold hairlines, readable text).
+    height, no overflow; the bottom menu bar is AUTO-HIDING (7 Dec 2026
+    — hidden by default so it never covers content, slim "Menu" handle
+    at the bottom edge slides it up, hides again on pick or after ~5s
+    idle; content uses the full screen while it is hidden); premium
+    glass look throughout (frosted cards, gold hairlines, readable
+    text). NO glow anywhere.
+10b. Driver detail (7 Dec 2026): tapping a driver in the Drivers tab or
+    Jobs → Drivers Jobs opens a NEW full-screen detail window (in-app
+    overlay): login strip on top (User ID + PIN, ✎ Edit / Reset PIN,
+    auto-save, typed by Faraz), then TODAY / WEEK / MONTH tabs — each
+    shows that period's jobs (pickup → drop-off, time), job count,
+    money total, and Paid vs Still owed split; every job row shows its
+    Paid/Unpaid pill. All numbers from that driver's real D1 jobs.
+10c. Admin lock (7 Dec 2026): the "Admin unlocked / Lock" bar
+    (PinBar) was REMOVED from the top of the Admin panel — the lock
+    lives ONLY in the profile menu (avatar, top corner → "Lock /
+    Log out"). Locking drops back to the PIN gate; the lock function
+    itself is unchanged.
 11. `/estimate` redirects to `/admin` — there is no standalone Estimate
     portal (two portals only: Admin + Driver).
 
