@@ -7,6 +7,13 @@ import BottomBar from '../components/BottomBar.jsx'
 import { WeekPicker, BarIcon, initials } from './Admin.jsx'
 import { pushLayer, closeLayer, goBackOne } from '../history.js'
 
+// Admin contact number for the driver's Contact Us chat Call button
+// (Faraz, 7 Dec 2026): the Call button dials this number — but ONLY
+// when a number is set here. None is configured right now, so the
+// button stays HIDDEN rather than showing a dead button. Faraz: give
+// Haider the number and it will appear. Never invent a number here.
+const ADMIN_CONTACT_PHONE = ''
+
 // /driver — Drivers Job Portal (drivers only), layout as in screenshots
 // 08/09 (7 Dec 2026): "Find Jobs" (NEW jobs only — the open board a
 // driver can accept; an accepted job leaves Find Jobs at once and shows
@@ -633,10 +640,13 @@ export default function DriverPage() {
 
   return (
     <section className="page page-driver">
-      {/* Screenshot header: DRIVER JOBS + the driver's avatar (opens the
+      {/* Screenshot header: EK415 logo + the driver's avatar (opens the
           profile menu). */}
       <div className="screen-head">
-        <h2 className="screen-head-title">Driver Jobs</h2>
+        <div className="header-brand">
+          <img src="/ek415-logo.png" alt="EK415" className="header-logo" />
+          <span className="header-logo-text">EK415</span>
+        </div>
         <button
           type="button"
           className="avatar"
@@ -875,6 +885,11 @@ export default function DriverPage() {
                 {presence.admin ? 'Online' : 'Offline'} · EK415
               </span>
             </span>
+            {ADMIN_CONTACT_PHONE && (
+              <a className="chat-head-call" href={`tel:${ADMIN_CONTACT_PHONE.replace(/[^\d+]/g, '')}`} aria-label="Call Faraz">
+                ☎
+              </a>
+            )}
           </div>
           <p className="muted small chat-fullscreen-note">Your conversation with Faraz — only you and Faraz see it.</p>
           {threadLoading && thread.length === 0 ? (

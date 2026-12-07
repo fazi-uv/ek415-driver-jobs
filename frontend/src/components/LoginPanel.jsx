@@ -101,7 +101,7 @@ export default function LoginPanel({
                   type="text"
                   value={userId}
                   onChange={(e) => setUserId(e.target.value)}
-                  placeholder={role === 'admin' ? 'fraz admin' : 'e.g. ahmed.raza'}
+                  placeholder="User ID"
                   autoComplete="username"
                   required
                 />

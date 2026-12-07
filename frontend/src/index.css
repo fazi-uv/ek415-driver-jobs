@@ -623,7 +623,6 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
 }
 .login-strip-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .login-strip-head > span { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold-bright); }
-.login-strip label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.9rem; color: var(--muted); }
 .login-strip input[readonly] { background: var(--black-3); color: var(--text); }
 .login-strip .saved-flash { color: var(--ok); font-size: 0.85rem; font-weight: 700; white-space: nowrap; }
 .driver-job-sections { display: flex; flex-direction: column; gap: 1rem; }
@@ -726,9 +725,9 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
    goes below them — nothing cramped, stretched or cut off at 375px. */
 .range-filter { display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 0.75rem; }
 .range-filter-row { display: flex; gap: 0.6rem; align-items: flex-end; }
-.range-filter-row label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.8rem; font-weight: 700; color: var(--muted); flex: 1 1 0; min-width: 0; }
-.range-filter-row input[type="date"] { min-height: 44px; width: 100%; }
-.range-filter-row .btn { flex: 0 0 auto; min-height: 44px; white-space: nowrap; }
+.range-filter-row label { flex: 1 1 0; min-width: 0; }
+.range-filter-row input[type="date"] { min-height: 48px; width: 100%; }
+.range-filter-row .btn { flex: 0 0 auto; min-height: 48px; white-space: nowrap; }
 .range-presets { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; }
 @media (max-width: 400px) {
   .range-filter-row { flex-wrap: wrap; }
@@ -943,7 +942,7 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
 .chat-input { display: flex; gap: 0.5rem; align-items: center; }
 .chat-input input { flex: 1; min-width: 0; border-radius: 999px; }
 .send-round {
-  width: 52px; height: 52px; flex-shrink: 0; border-radius: 50%;
+  width: 48px; height: 48px; flex-shrink: 0; border-radius: 50%;
   border: none; background: var(--gold); color: #111;
   font-size: 1.2rem; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center;
@@ -1161,7 +1160,7 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
    (Placed at the end of the file so these rules win over the
    `inset: 0` / `padding: 1rem` shorthands defined above.) */
 @media (max-width: 720px) {
-  .driver-detail-overlay, .chat-fullscreen, .post-job-overlay, .full-form-overlay { bottom: calc(64px + env(safe-area-inset-bottom)); }
+  .driver-detail-overlay, .chat-fullscreen, .post-job-overlay, .add-job-overlay, .full-form-overlay { bottom: calc(64px + env(safe-area-inset-bottom)); }
   .modal-backdrop { padding-bottom: calc(64px + 1rem + env(safe-area-inset-bottom)); }
 }
 
@@ -1170,7 +1169,7 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
    tab only one gold "+ Add Driver" button; tapping either opens the
    whole form in this full-screen window — same fields as before.
    Flat dark, thin borders, no glow. --- */
-.post-job-overlay, .full-form-overlay {
+.post-job-overlay, .add-job-overlay, .full-form-overlay {
   position: fixed; inset: 0; z-index: 60;
   display: flex; flex-direction: column; gap: 0.75rem;
   padding: calc(0.75rem + env(safe-area-inset-top)) 1rem calc(1.5rem + env(safe-area-inset-bottom));
@@ -1215,4 +1214,148 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
   .inv-totals span { display: block; color: #555; font-size: 11px; text-transform: uppercase; }
   .inv-totals strong { font-size: 15px; }
   .inv-foot { color: #555; font-size: 11px; margin-top: 16px; }
+}
+
+/* --- Update #6 (Faraz, 7 Dec 2026): full-site stability, stuck headers,
+   glass Post a Job frame, login video, EK415 header logo, equal
+   Date/Time fields. Flat gold, thin borders, NO glow anywhere. --- */
+
+/* Full-site stability: nothing ever moves sideways. The page/body can
+   never scroll horizontally; <main> only pans vertically; every
+   container is capped at the screen width and tables/lists scroll
+   inside their own card, never moving the whole page. */
+html { overflow-x: hidden; overscroll-behavior-x: none; }
+body { overscroll-behavior-x: none; }
+main { touch-action: pan-y; }
+img, video, svg { max-width: 100%; }
+.page > * { min-width: 0; }
+.card, .login-panel, .job-form, .driver-detail-overlay, .chat-fullscreen, .post-job-overlay, .add-job-overlay, .full-form-overlay { max-width: 100%; }
+
+/* Stuck top header (mobile + desktop): every screen's header stays
+   pinned at the top while the content scrolls underneath it. The
+   full-bleed background (negative margins = main's padding) and the
+   hairline keep scrolled content from showing through above it. */
+.screen-head {
+  position: sticky; top: 0; z-index: 40;
+  background: var(--black);
+  margin: 0 -1rem; padding: 0.6rem 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+/* EK415 header logo (replaces the "Driver Jobs" text at the top). The
+   monogram image is a gold circle on black; border-radius keeps it a
+   circle and the gold EK415 wordmark sits beside it. */
+.header-brand { display: inline-flex; align-items: center; gap: 0.6rem; min-width: 0; }
+.header-logo { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+.header-logo-text { font-size: 1.15rem; font-weight: 800; letter-spacing: 0.12em; color: var(--gold); }
+
+/* Classy glass frame (Fragrances In style): frosted glass, thin gold
+   hairline, no glow. The whole Post a Job form lives inside this one
+   frame. */
+.glass-frame {
+  background: linear-gradient(160deg, rgba(255,255,255,0.09), rgba(255,255,255,0.02) 55%, rgba(232,185,58,0.05));
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(232,185,58,0.35);
+  border-radius: var(--radius);
+  padding: 1rem;
+}
+
+/* Post a Job stuck shell: the overlay itself never moves — its header
+   and hint stay fixed and only the form scrolls, inside its glass
+   frame. (Placed after the shared overlay rule so it wins.) */
+.post-job-overlay { overflow: hidden; }
+.post-job-overlay .screen-head { flex-shrink: 0; }
+.post-job-overlay > p.muted { flex-shrink: 0; }
+.post-job-overlay .job-form {
+  flex: 1 1 auto; min-height: 0;
+  overflow-y: auto; overflow-x: hidden;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+/* Login page: fixed full-screen shell, stuck and stable — the panel
+   never slides, jumps or drifts sideways, not on scroll, not on tap,
+   not when the keyboard opens. If the screen is short the shell
+   scrolls vertically only (the panel's auto margins centre it when
+   there is room and pin it to the top when there is not). */
+.landing {
+  position: fixed; inset: 0; z-index: 10;
+  justify-content: flex-start;
+  overflow-y: auto; overflow-x: hidden;
+  overscroll-behavior: contain;
+  background: var(--black);
+}
+.landing .login { margin: auto 0; position: relative; z-index: 2; }
+/* Premium cars video behind the login panel (muted, autoplay, loop,
+   playsinline — set on the <video> in App.jsx). Fixed so it never
+   moves while the panel scrolls; dark tint keeps text readable. */
+.login-video, .login-video-overlay { position: fixed; inset: 0; width: 100%; height: 100%; }
+.login-video { object-fit: cover; pointer-events: none; }
+.login-video-overlay {
+  background: linear-gradient(180deg, rgba(11,11,12,0.78), rgba(11,11,12,0.55) 45%, rgba(11,11,12,0.9));
+  pointer-events: none;
+}
+/* Frosted glass over the video so the panel stays readable. */
+.login-panel {
+  background: rgba(23,23,26,0.78);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+/* Post a Job Date + Time: one full-width row of two equal halves — same
+   height, padding and font as every other field, side by side even
+   at 375px. */
+.datetime-row { display: flex; gap: 0.75rem; }
+.datetime-row > label { flex: 1 1 0; min-width: 0; }
+
+/* --- Add Job + all-forms standard (Faraz, 7 Dec 2026): every form
+   equally aligned, luxury black-and-gold glass, stable/stuck. --- */
+
+/* Add Job driver pick: the full driver list at the top of the Add Job
+   form — every driver as a two-line chip, name on top, home suburb
+   below. Tapping one selects that driver for the job. */
+.driver-pick-chip { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 0; text-align: left; }
+.driver-pick-name { font-weight: 700; line-height: 1.25; }
+.driver-pick-sub { font-size: 0.75rem; font-weight: 600; color: var(--muted); line-height: 1.25; }
+.driver-pick-chip.active .driver-pick-sub { color: #111; }
+
+/* Add Job stuck shell: same as Post a Job — the overlay never moves,
+   its header and hint stay fixed and only the form scrolls, inside
+   its glass frame. */
+.add-job-overlay { overflow: hidden; }
+.add-job-overlay .screen-head { flex-shrink: 0; }
+.add-job-overlay > p.muted { flex-shrink: 0; }
+.add-job-overlay .job-form {
+  flex: 1 1 auto; min-height: 0;
+  overflow-y: auto; overflow-x: hidden;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+/* Add Driver stuck shell: same pattern — header fixed, the form
+   scrolls inside its glass frame, never moving the whole overlay. */
+.full-form-overlay { overflow: hidden; }
+.full-form-overlay .screen-head { flex-shrink: 0; }
+.full-form-overlay .driver-form {
+  flex: 1 1 auto; min-height: 0;
+  overflow-y: auto; overflow-x: hidden;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+/* Edit modals (Edit Job / Edit Driver) stuck shell: the backdrop never
+   scrolls — the modal is a fixed-height column, its head stays put and
+   only the form inside scrolls. */
+.modal-backdrop { overflow: hidden; }
+.modal {
+  display: flex; flex-direction: column; min-height: 0;
+  max-height: calc(100svh - 4rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+.modal-head { flex-shrink: 0; }
+.modal > form {
+  flex: 1 1 auto; min-height: 0;
+  overflow-y: auto; overflow-x: hidden;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
 }

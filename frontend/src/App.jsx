@@ -18,8 +18,8 @@ import { scrollMainToTop } from './lib.js'
 // ROLE SEPARATION (strict): the top bar never offers the other portal.
 // There is no Admin/Drivers switcher anywhere on a portal page — a driver
 // who is logged in sees no Admin option at all, and an admin sees no
-// driver option. Each page carries its own screenshot header ("DRIVER
-// JOBS" + a gold avatar button) — the avatar opens a side menu with
+// driver option. Each page carries its own screenshot header (the EK415
+// logo + a gold avatar button) — the avatar opens a side menu with
 // that role's own options only (driver: name, Find Jobs, Earnings,
 // Contact Us, Log out; admin: Lock / Log out). The driver menu never
 // contains anything admin-related. The only place both options appear
@@ -53,10 +53,24 @@ function resolvePath(p) {
 // Admin/Driver switch, and on both sides a User ID + PIN. Admin signs in
 // with User ID "fraz admin" + the admin PIN; a driver with the User ID
 // Faraz allotted them + their personal PIN. There is no note text under
-// Sign In.
+// Sign In. Behind the panel a muted, looping stock clip of premium cars
+// on a highway at sunset plays (Faraz, 7 Dec 2026) — a dark tint keeps
+// the panel readable, and the poster frame shows if the video cannot
+// load. The video is a bundled royalty-free stock file, never generated.
 function Landing({ go }) {
   return (
     <section className="landing">
+      <video
+        className="login-video"
+        src="/login-cars.mp4"
+        poster="/login-cars-poster.jpg"
+        autoPlay
+        muted
+        loop
+        playsInline
+        aria-hidden="true"
+      />
+      <div className="login-video-overlay" aria-hidden="true" />
       <LoginPanel
         initialRole="admin"
         onAdminUnlock={() => go('/admin')}

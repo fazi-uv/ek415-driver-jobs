@@ -204,11 +204,51 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
     next to Print has Day / Week / Month ONLY — no Range (Faraz's
     correction); on the Range tab, Print prints the invoice for the
     chosen range instead.
-10c. Admin lock (7 Dec 2026): the "Admin unlocked / Lock" bar
-    (PinBar) was REMOVED from the top of the Admin panel — the lock
-    lives ONLY in the profile menu (avatar, top corner → "Lock /
-    Log out"). Locking drops back to the PIN gate; the lock function
-    itself is unchanged.
+10l. Update #6 (7 Dec 2026 — one deploy): (a) Find Jobs = new jobs only,
+    Earnings = all accepted jobs (10j above) — unchanged. (b) Range tab
+    pre-fill + professional UI (10k above) — unchanged. (c) Post a Job in
+    a classy frosted-glass frame (`.glass-frame`, Fragrances In style, no
+    glow) and stuck — the overlay never moves, only the form scrolls
+    inside it; Date + Time are one row of two equal halves, Pay full
+    width, every field equal. Post a Job itself was NOT changed. (d) ADD
+    JOB is its OWN form (`AddJobForm.jsx`), separate from Post a Job: the
+    Drivers section's main button is now "Add Job" (it REPLACED
+    "+ Add Driver" there; "+ Add Driver" moved to a small button by the
+    "Drivers (N)" heading; the dashboard "+ Add Driver" still just opens
+    the Drivers tab). The Add Job form shows the FULL driver list at the
+    top — every driver as a two-line chip (name + home suburb), tap to
+    pick one (required) — then pickup, drop-off, suburb, date + time,
+    pay, note; submit posts the job straight to that driver (status
+    "accepted") via the same `postJobs` path, so it shows in Jobs and
+    Estimate at once. No "Add Admin" button exists anywhere. (e) Login
+    background video: bundled royalty-free stock clip
+    `frontend/public/login-cars.mp4` (Mixkit 35540, white sports car on
+    a highway at sunset, 8s, 854×480, 262 KB) + poster
+    `login-cars-poster.jpg`, muted/autoplay/loop/playsinline, dark tint
+    overlay; the headless-Chromium check cannot decode H.264, so the
+    poster shows there — real phones play the video. (f) Header logo:
+    `frontend/public/ek415-logo.png` (gold EK monogram, 256×256) + "EK415"
+    wordmark replaces the "Driver Jobs" text in the Admin AND Driver
+    headers; every `.screen-head` is sticky (pinned at the top while
+    content scrolls under it). (g) All-forms standard: every form
+    (Post/Add Job, Add/Edit Driver, Edit Job, login, PIN strip, chat
+    input, Range filter) uses the same glass styling, equal full-width
+    fields, 48px field/button heights, same label style; Add Driver
+    overlay and Edit modals are stuck shells (form scrolls inside);
+    chat send button is 48px to match its input; Range pickers/buttons
+    are 48px. (h) Full-site stability: `overflow-x: hidden` on html,
+    `touch-action: pan-y` on main, max-width guards, tables scroll
+    inside their own cards; verified at 375px (landing + admin gate:
+    docScrollWidth 360, zero sideways overflow). (i) Login: User ID
+    placeholder is exactly "User ID" on both Admin and Driver sides;
+    the landing is a fixed full-screen shell (panel never drifts,
+    keyboard-safe via `interactive-widget=resizes-content`). (j) Call
+    button in the chat header: Admin side already live — gold ☎, `tel:`
+    to the driver's saved phone (hidden when a driver has no phone).
+    Driver side: same button, dials `ADMIN_CONTACT_PHONE` in
+    `Driver.jsx` — currently EMPTY, so the button is hidden there by
+    design (the build even strips it); set the number and it appears.
+    Never invent the number.
 11. `/estimate` redirects to `/admin` — there is no standalone Estimate
     portal (two portals only: Admin + Driver).
 

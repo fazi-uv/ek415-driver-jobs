@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, hasPin, setPin } from '../api.js'
 import { fmtMoney, fmtDate, fmtDateTime, fmtDay, fmtTime12, fmtWeekRange, groupByDay, mondayOf, sameJSON, scrollMainToTop, sumPay, todayISO, weekEndOf } from '../lib.js'
 import JobForm from '../components/JobForm.jsx'
+import AddJobForm from '../components/AddJobForm.jsx'
 import LoginPanel from '../components/LoginPanel.jsx'
 import BottomBar from '../components/BottomBar.jsx'
 import SuburbInput from '../components/SuburbInput.jsx'
@@ -126,6 +127,7 @@ export default function AdminPage() {
   const [posting, setPosting] = useState(false)
   const [postOpen, setPostOpen] = useState(false) // full-screen Post a Job form open
   const [addOpen, setAddOpen] = useState(false) // full-screen Add Driver form open
+  const [addJobOpen, setAddJobOpen] = useState(false) // full-screen Add Job form open (separate from Post a Job)
   const [editingJob, setEditingJob] = useState(null) // job being edited
   const [detailJob, setDetailJob] = useState(null) // Recent job tapped → full job detail
   const [editingDriver, setEditingDriver] = useState(null) // driver being edited
@@ -202,6 +204,17 @@ export default function AdminPage() {
   }
   function closeAddForm() {
     if (!closeLayer('add-driver-form')) setAddOpen(false)
+  }
+  // Add Job is its OWN form, separate from Post a Job (Faraz, 7 Dec 2026):
+  // the full driver list at the top, pick one, fill in the job — it is
+  // added straight to that driver. Same history-layer pattern as the
+  // other full-screen forms, so back closes just this form.
+  function openAddJob() {
+    setAddJobOpen(true)
+    pushLayer('add-job-form', () => setAddJobOpen(false))
+  }
+  function closeAddJob() {
+    if (!closeLayer('add-job-form')) setAddJobOpen(false)
   }
   function openEditJob(job) {
     setEditingJob(job)
@@ -705,12 +718,15 @@ export default function AdminPage() {
 
   return (
     <section className="page page-admin">
-      {/* Screenshot header: DRIVER JOBS + gold F avatar (opens the profile
+      {/* Screenshot header: EK415 logo + gold F avatar (opens the profile
           menu). The admin lock AND the message-sound toggle live ONLY in
           the profile menu (avatar, top corner) — nothing else in the
           header. */}
       <div className="screen-head">
-        <h2 className="screen-head-title">Driver Jobs</h2>
+        <div className="header-brand">
+          <img src="/ek415-logo.png" alt="EK415" className="header-logo" />
+          <span className="header-logo-text">EK415</span>
+        </div>
         <button
           type="button"
           className="avatar"
@@ -890,15 +906,15 @@ export default function AdminPage() {
               </button>
               <h2 className="screen-head-title plain" style={{ flex: 1 }}>Drivers</h2>
             </div>
-            {/* Add Driver lives behind ONE button (Faraz, 7 Dec 2026 — this
-                REPLACES the earlier "form at the top" instruction): no big
-                form inline. Tapping opens the full Add Driver form
-                FULL-SCREEN — same fields as before (Full Name, Phone,
-                Vehicle, Home Suburb + chips, Notes, User ID + PIN typed by
-                Faraz). On submit the driver is added and it goes back to
-                the drivers list. Same pattern as Post a Job. */}
-            <button type="button" className="btn btn-gold" onClick={() => openAddForm()}>
-              + Add Driver
+            {/* Add Job is the main button here (Faraz, 7 Dec 2026): it
+                REPLACES "+ Add Driver" as the prominent button in the
+                Drivers section. It opens the separate Add Job form —
+                the full driver list at the top, pick one, fill in the
+                job, and it is added straight to that driver. Adding a
+                driver still works — the small "+ Add Driver" by the
+                drivers list heading below opens the Add Driver form. */}
+            <button type="button" className="btn btn-gold" onClick={() => openAddJob()}>
+              Add Job
             </button>
             {addOpen && (
               <div className="full-form-overlay" role="dialog" aria-label="Add driver">
@@ -921,6 +937,9 @@ export default function AdminPage() {
           <div className="card">
             <div className="section-head">
               <h3>Drivers ({drivers.length})</h3>
+              <button type="button" className="btn btn-ghost btn-small" onClick={() => openAddForm()}>
+                + Add Driver
+              </button>
             </div>
             <p className="muted small">
               Tap a driver&apos;s name to open their full-screen detail — their User ID and PIN at the top, then
@@ -1355,7 +1374,7 @@ export default function AdminPage() {
                       </span>
                     </span>
                     {d?.phone && (
-                      <a className="chat-head-call" href={`tel:${d.phone.replace(/\s/g, '')}`} aria-label={`Call ${name}`}>
+                      <a className="chat-head-call" href={`tel:${d.phone.replace(/[^\d+]/g, '')}`} aria-label={`Call ${name}`}>
                         ☎
                       </a>
                     )}
@@ -1478,6 +1497,37 @@ export default function AdminPage() {
             ),
           )}
       </BottomBar>
+
+      {/* Add Job — its OWN full-screen form (Faraz, 7 Dec 2026), separate
+          from Post a Job, which stays exactly as it is. Rendered at the
+          page root so it opens from the Drivers section (and anywhere
+          else it is called from). The full driver list sits at the top
+          of the form; Faraz picks one, fills in the job, and it is added
+          straight to that driver — it shows in Jobs and Estimate like
+          any other job. */}
+      {addJobOpen && (
+        <div className="add-job-overlay" role="dialog" aria-label="Add job">
+          <div className="screen-head">
+            <button type="button" className="back-btn" onClick={() => closeAddJob()} aria-label="Back">
+              ‹
+            </button>
+            <h2 className="screen-head-title plain" style={{ flex: 1 }}>Add Job</h2>
+          </div>
+          <p className="muted small">Pick the driver this job is for, then fill in the job — it is added straight to them and shows in Jobs and Estimate.</p>
+          <AddJobForm
+            drivers={drivers}
+            onSubmit={async (rows, opts) => {
+              const ok = await postJobs(rows, opts)
+              if (ok) {
+                closeAddJob()
+                goTab('jobs')
+              }
+            }}
+            submitLabel="Add job"
+            submitting={posting}
+          />
+        </div>
+      )}
 
       {editingJob && (
         <div className="modal-backdrop" onClick={() => closeEditJob()}>
@@ -2063,7 +2113,7 @@ function DriverLoginStrip({ driver, onSave }) {
   }
 
   return (
-    <div className="login-strip">
+    <div className="login-strip glass-frame">
       <div className="login-strip-head">
         <span>Login — allotted by you</span>
         <button type="button" className="btn btn-gold btn-small" onClick={() => setEditing((e) => !e)}>
@@ -2174,7 +2224,7 @@ function DriverForm({ initial, drivers = [], onSave, onCancel }) {
   }
 
   return (
-    <form className="driver-form" onSubmit={submit}>
+    <form className="driver-form glass-frame" onSubmit={submit}>
       <div className="form-grid" style={{ gridTemplateColumns: '1fr' }}>
         <label>
           Full Name *
@@ -2277,9 +2327,9 @@ function JobEditForm({ job, drivers, onSave, onCancel }) {
   }
 
   return (
-    <form onSubmit={submit}>
+    <form className="glass-frame" onSubmit={submit}>
       <div className="form-grid">
-        <label>
+        <label className="span-2">
           Driver
           <select value={driverId} onChange={(e) => setDriverId(e.target.value)}>
             <option value="">— Unassigned —</option>
@@ -2290,19 +2340,24 @@ function JobEditForm({ job, drivers, onSave, onCancel }) {
             ))}
           </select>
         </label>
-        <label>
-          Date *
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
-        </label>
-        <label>
-          Time
-          <input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
-        </label>
-        <label>
+        {/* Date + Time: one full-width row of two equal halves, each
+            exactly the same height, padding and font as every other
+            field — they stay side by side even at 375px. */}
+        <div className="span-2 datetime-row">
+          <label>
+            Date *
+            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+          </label>
+          <label>
+            Time
+            <input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+          </label>
+        </div>
+        <label className="span-2">
           Pickup
           <SuburbInput value={pickup} onChange={setPickup} placeholder="Start typing an address" fillWith="display" inputId="edit-pickup" />
         </label>
-        <label>
+        <label className="span-2">
           Drop-off
           <SuburbInput value={dropoff} onChange={setDropoff} placeholder="Start typing an address" fillWith="display" inputId="edit-dropoff" />
         </label>
@@ -2310,7 +2365,7 @@ function JobEditForm({ job, drivers, onSave, onCancel }) {
           Suburb *
           <SuburbInput value={suburb} onChange={setSuburb} required />
         </label>
-        <label>
+        <label className="span-2">
           Pay ($) *
           <input type="number" min="0" step="1" value={pay} onChange={(e) => setPay(e.target.value)} required />
         </label>

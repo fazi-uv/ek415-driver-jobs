@@ -97,7 +97,7 @@ export default function JobForm({
   const chipDrivers = showAllDrivers ? drivers : drivers.slice(0, 3)
 
   return (
-    <form className="job-form" onSubmit={handleSubmit}>
+    <form className="job-form glass-frame" onSubmit={handleSubmit}>
       {rows.map((row, i) => (
         <fieldset className="job-row" key={i}>
           {rows.length > 1 && (
@@ -187,15 +187,21 @@ export default function JobForm({
                 inputId={`suburb-${i}`}
               />
             </label>
-            <label>
-              Date *
-              <input type="date" value={row.date} onChange={(e) => setRow(i, { date: e.target.value })} required />
-            </label>
-            <label>
-              Time
-              <input type="time" value={row.time} onChange={(e) => setRow(i, { time: e.target.value })} />
-            </label>
-            <label>
+            {/* Date + Time: one full-width row of two equal halves, each
+                exactly the same height, padding and font as every other
+                field (Faraz, 7 Dec 2026) — they stay side by side even
+                at 375px. */}
+            <div className="span-2 datetime-row">
+              <label>
+                Date *
+                <input type="date" value={row.date} onChange={(e) => setRow(i, { date: e.target.value })} required />
+              </label>
+              <label>
+                Time
+                <input type="time" value={row.time} onChange={(e) => setRow(i, { time: e.target.value })} />
+              </label>
+            </div>
+            <label className="span-2">
               Pay ($) *
               <input
                 type="number"
