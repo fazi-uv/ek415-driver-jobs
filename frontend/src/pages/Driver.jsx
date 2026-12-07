@@ -896,7 +896,7 @@ export default function DriverPage() {
             </span>
             {ADMIN_CONTACT_PHONE && (
               <a className="chat-head-call" href={`tel:${ADMIN_CONTACT_PHONE.replace(/[^\d+]/g, '')}`} aria-label="Call Faraz">
-                ☎
+                <BarIcon name="phone" />
               </a>
             )}
           </div>

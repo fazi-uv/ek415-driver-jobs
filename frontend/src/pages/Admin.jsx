@@ -63,7 +63,7 @@ const BOTTOM_TABS = [
   { id: 'messages', label: 'Chat', icon: 'mail' },
 ]
 
-// Bottom-bar icons (inline SVG, no emoji): home, list, grid, mail.
+// Bottom-bar icons (inline SVG, no emoji): home, list, grid, mail, phone.
 export function BarIcon({ name }) {
   const common = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' }
   if (name === 'home') return (<svg {...common}><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V21h14V9.5" /></svg>)
@@ -72,6 +72,11 @@ export function BarIcon({ name }) {
   if (name === 'mail') return (<svg {...common}><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m2 7 10 6L22 7" /></svg>)
   if (name === 'cash') return (<svg {...common}><path d="M12 2v20" /><path d="M17 6.5c0-1.9-2.2-3-5-3s-5 1.1-5 3 1.8 2.6 5 3.2 5 1.4 5 3.3-2.2 3-5 3-5-1.1-5-3" /></svg>)
   if (name === 'user') return (<svg {...common}><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5" /></svg>)
+  // Gold phone handset (7 Dec 2026: the old text-glyph phone rendered as a
+  // RED emoji handset on iOS, so the in-chat Call buttons showed a red icon.
+  // This SVG strokes in currentColor, so it takes the gold from
+  // .chat-head-call.)
+  if (name === 'phone') return (<svg {...common}><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" /></svg>)
   return null
 }
 
@@ -1468,7 +1473,7 @@ export default function AdminPage() {
                     </span>
                     {d?.phone && (
                       <a className="chat-head-call" href={`tel:${d.phone.replace(/[^\d+]/g, '')}`} aria-label={`Call ${name}`}>
-                        ☎
+                        <BarIcon name="phone" />
                       </a>
                     )}
                   </div>

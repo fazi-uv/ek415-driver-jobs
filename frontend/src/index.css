@@ -1053,6 +1053,7 @@ label input, label select, label textarea { font-size: 1rem; font-weight: 400; l
 .presence-pill .offline-dot { width: 7px; height: 7px; border-radius: 50%; background: #777; display: inline-block; }
 .presence-pill.on { color: var(--ok); border-color: rgba(74, 222, 128, 0.4); }
 .chat-head-call { background: none; border: none; color: var(--gold-bright); font-size: 1.15rem; cursor: pointer; padding: 0.4rem; }
+.chat-head-call svg { width: 1.15rem; height: 1.15rem; display: block; }
 
 /* --- Messages driver list --- */
 .thread-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
