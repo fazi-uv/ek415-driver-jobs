@@ -208,6 +208,36 @@ input[type='date']::-webkit-datetime-edit-fields-wrapper,
 input[type='time']::-webkit-datetime-edit-fields-wrapper {
   padding: 0;
 }
+/* Icon picker rows for Date / Time (Faraz, 7 Dec 2026 — iPhone 12 Pro
+   Max). The native input's own rendering still looks unset on his
+   phone even with the WebKit rules above live, so the visible control
+   is this row: gold icon + left-aligned text. The native input stays
+   underneath, fully transparent and covering the row, so tapping the
+   row opens the native iOS picker and the value flows back unchanged.
+   Same box as every other field: 48px min-height, same padding,
+   same border and radius, same left gutter. No glow. */
+.icon-picker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0.6rem 0.75rem;
+  background: var(--field);
+  color: var(--text);
+  border: 1px solid #2e2e33;
+  border-radius: 12px;
+  font-size: 1rem;
+  cursor: pointer;
+}
+.icon-picker:focus-within { border-color: var(--gold); }
+.icon-picker-ic { flex: 0 0 auto; width: 22px; height: 22px; color: var(--gold-bright); display: flex; align-items: center; justify-content: center; }
+.icon-picker-ic svg { width: 22px; height: 22px; }
+.icon-picker-val { flex: 1 1 auto; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.icon-picker-val.empty { color: var(--muted); }
+.icon-picker-native { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; margin: 0; border: 0; border-radius: 12px; opacity: 0; cursor: pointer; }
 /* Date + Time fields never overflow the screen (Faraz, iPhone 12 Pro Max,
    7 Dec 2026 — the Time field ran off the screen everywhere, not just in
    Post a Job). Native date/time pickers have a large intrinsic width on

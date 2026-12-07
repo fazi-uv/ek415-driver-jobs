@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import SuburbInput from './SuburbInput.jsx'
+import IconPickerField from './IconPickerField.jsx'
 import { todayISO } from '../lib.js'
 
 // Shared job form — one row = one job, layout as in screenshot 05
@@ -189,16 +190,18 @@ export default function JobForm({
             </label>
             {/* Date + Time: SEPARATE full-width rows (Faraz, 7 Dec 2026,
                 live fix — iPhone 12 Pro Max) — Date on its own row
-                above, Time on its own row below, each exactly the
-                same height, padding and font as Pickup / Drop-off /
-                Suburb and aligned with them. Never side by side. */}
+                above, Time on its own row below. The visible control
+                is an icon-picker row (gold calendar/clock icon +
+                left-aligned value); the native input stays transparent
+                underneath so tapping the row opens the native iOS
+                picker. Never side by side. */}
             <label className="span-2">
               Date *
-              <input type="date" value={row.date} onChange={(e) => setRow(i, { date: e.target.value })} required />
+              <IconPickerField kind="date" value={row.date} onChange={(v) => setRow(i, { date: v })} placeholder="Pick a date" required ariaLabel="Date" />
             </label>
             <label className="span-2">
               Time
-              <input type="time" value={row.time} onChange={(e) => setRow(i, { time: e.target.value })} />
+              <IconPickerField kind="time" value={row.time} onChange={(v) => setRow(i, { time: v })} placeholder="Pick a time" ariaLabel="Time" />
             </label>
             <label className="span-2">
               Pay ($) *

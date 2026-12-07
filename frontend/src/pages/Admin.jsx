@@ -6,6 +6,7 @@ import AddJobForm from '../components/AddJobForm.jsx'
 import LoginPanel from '../components/LoginPanel.jsx'
 import BottomBar from '../components/BottomBar.jsx'
 import SuburbInput from '../components/SuburbInput.jsx'
+import IconPickerField from '../components/IconPickerField.jsx'
 import InvoicePrint from '../components/Invoice.jsx'
 import AllJobsPrint from '../components/AllJobsPrint.jsx'
 import { pushLayer, closeLayer, goBackOne } from '../history.js'
@@ -1968,11 +1969,11 @@ function DriverPanel({ driver, jobs, weeks = [], onSaveLogin, onEdit, onDelete, 
               <div className="range-filter-row">
                 <label>
                   From
-                  <input type="date" value={rangeFromDraft} onChange={(e) => setRangeFromDraft(e.target.value)} aria-label="From date" />
+                  <IconPickerField kind="date" value={rangeFromDraft} onChange={setRangeFromDraft} placeholder="Pick a date" ariaLabel="From date" />
                 </label>
                 <label>
                   To
-                  <input type="date" value={rangeToDraft} onChange={(e) => setRangeToDraft(e.target.value)} aria-label="To date" />
+                  <IconPickerField kind="date" value={rangeToDraft} onChange={setRangeToDraft} placeholder="Pick a date" ariaLabel="To date" />
                 </label>
                 <button
                   type="button"
@@ -2447,18 +2448,19 @@ function JobEditForm({ job, drivers, onSave, onCancel }) {
         </label>
         {/* Date + Time: SEPARATE full-width rows (Faraz, 7 Dec 2026,
             live fix — iPhone 12 Pro Max) — Date on its own row above,
-            Time on its own row below, each exactly the same height,
-            padding and font as every other field and aligned with
-            them. Never side by side; the inputs shrink to their row
-            (see the date/time overflow rules in index.css). */}
+            Time on its own row below. The visible control is an
+            icon-picker row (gold calendar/clock icon + left-aligned
+            value); the native input stays transparent underneath so
+            tapping the row opens the native iOS picker. Never side
+            by side. */}
         <div className="span-2 datetime-row">
           <label>
             Date *
-            <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+            <IconPickerField kind="date" value={date} onChange={setDate} placeholder="Pick a date" required ariaLabel="Date" />
           </label>
           <label>
             Time
-            <input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+            <IconPickerField kind="time" value={time} onChange={setTime} placeholder="Pick a time" ariaLabel="Time" />
           </label>
         </div>
         <label className="span-2">
