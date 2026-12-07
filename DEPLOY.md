@@ -399,6 +399,29 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
     $400 — all Owed). The Date/Time fix (10p/10r), homepage
     "+ Add a Job" and the round + Post wiring are untouched —
     verified in the new bundle.
+10t. Admin delete syncs to the driver panel (7 Dec 2026, evening —
+    Faraz: "jo job hum Admin Panel se delete karein wo driver panel se
+    bhi delete ho jaye"). Root cause: the backend DELETE already
+    hard-deletes the row from the shared D1 jobs table, and the driver's
+    Find Jobs / week My Jobs lists re-fetch every 15s, so those updated —
+    but Earnings is built from `acceptedAll`, which was loaded ONCE per
+    login and never refreshed, so a deleted accepted job stayed in
+    Earnings and in its totals (total, Paid / Still owed, today / month)
+    until the driver logged out and back in. Fix is frontend-only
+    (`Driver.jsx`): the 15s poll now also fetches
+    `listJobs({ status: 'accepted', driverId })` (all weeks) and replaces
+    `acceptedAll` when it changed (sameJSON guard, no flicker). No backend
+    change; delete stays admin-only (X-Admin-PIN). No jobs were deleted as
+    a test — Week One still 46 jobs / $3,305 via the live API after
+    deploy. Commit `75c63c7`, deployment
+    `2d5a0de1-0d56-4fb5-83c8-e01b1e87e4e8` (all stages success). Verified
+    live: new bundle `index-BQFdwVEc.js` (CSS `index-BG1PwsUh.css`)
+    contains the new poll call (`listJobs({status:'accepted',driverId})`
+    twice — login load + poll — vs once before) and still contains
+    "Print all jobs", "+ Add a Job", `post-round-btn`, zero "GNF"; CSS
+    still has the WebKit date-and-time-value rules and `print-alljobs`.
+    Final check needs Faraz's phone: delete a test job in Admin and watch
+    it leave the driver's Earnings + totals within ~15s.
 11. `/estimate` redirects to `/admin` — there is no standalone Estimate
     portal (two portals only: Admin + Driver).
 
