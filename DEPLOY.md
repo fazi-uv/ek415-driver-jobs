@@ -425,6 +425,30 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
     still has the WebKit date-and-time-value rules and `print-alljobs`.
     Final check needs Faraz's phone: delete a test job in Admin and watch
     it leave the driver's Earnings + totals within ~15s.
+10u. In-chat Call buttons, both sides (7 Dec 2026, evening — Faraz:
+    the Call button is the in-chat one, inside the chat; a driver
+    taps Call in his Contact Us chat and the call goes to admin; admin
+    taps Call in a driver's chat and the call goes to that driver's
+    saved number). Admin → driver was already wired and verified, no
+    change needed: the Add Driver form saves the phone (POST/PUT
+    /api/drivers store it; driverOut always returns phone), the admin
+    chat header finds the driver in the admin driver list and renders
+    a tel: link from the saved number. Driver → admin was wired but
+    hidden: the driver's Contact Us chat header only shows the Call
+    button when ADMIN_CONTACT_PHONE is set, and it was '' with a
+    "never invent a number" note. It is now set to the admin number
+    Faraz gave on 7 Dec 2026 (used only for that in-chat Call button,
+    shown nowhere else). Verified in the new live bundle
+    (index-DHYILRLc.js, CSS index-BG1PwsUh.css): the driver chat
+    tel: link resolves to the admin number, the admin chat tel: link
+    uses the driver's saved phone, "+ Add a Job", "Pick a driver" and
+    post-round-btn all present, zero "GNF". The same deploy also
+    carries the 10r WebKit Date/Time fix (live CSS has the
+    date-and-time-value rules). Week One still 46 jobs / $3,305 via
+    the API after deploy; Worker health ok. The tap itself needs
+    Faraz's phone check — the button opens the phone dialler.
+    Commit 5277d0f, deployment df5472a1-f624-467f-8cb7-b8604024b0e7
+    (all stages success).
 11. `/estimate` redirects to `/admin` — there is no standalone Estimate
     portal (two portals only: Admin + Driver).
 
