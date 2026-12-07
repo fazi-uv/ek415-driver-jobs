@@ -1098,33 +1098,9 @@ export default function AdminPage() {
               </div>
               </>
             )}
-            {editingDriver && (
-              <div className="modal-backdrop" onClick={() => closeEditDriver()}>
-                <div className="modal" onClick={(e) => e.stopPropagation()}>
-                  <div className="modal-head">
-                    <button type="button" className="back-btn" onClick={() => closeEditDriver()} aria-label="Back">
-                      ‹
-                    </button>
-                    <h3>Edit driver</h3>
-                  </div>
-                  <DriverForm
-                    drivers={drivers}
-                    initial={editingDriver}
-                    onSave={async (data) => {
-                      try {
-                        const updated = await api.updateDriver(editingDriver.id, data)
-                        setDrivers((ds) => ds.map((x) => (x.id === editingDriver.id ? updated : x)))
-                        closeEditDriver()
-                        setNotice(`Driver ${updated.name} updated.`)
-                      } catch (err) {
-                        if (!handleAuthError(err)) setError(err.message)
-                      }
-                    }}
-                    onCancel={() => closeEditDriver()}
-                  />
-                </div>
-              </div>
-            )}
+            {/* Edit-driver modal now lives at the page root (after the
+                Edit-job modal) so it opens from the chat header and the
+                Jobs tab too, not just the Drivers tab. */}
           </div>
         </>
       )}
@@ -1463,7 +1439,17 @@ export default function AdminPage() {
                     <button type="button" className="back-btn" onClick={() => { if (!closeLayer(`chat-thread:${selectedThread}`)) setSelectedThread(null) }} aria-label="All conversations">
                       ‹
                     </button>
-                    <span className="avatar sm static" aria-hidden="true">{initials(name)}</span>
+                    {/* Faraz, 7 Dec 2026: the driver's profile icon in the
+                        chat header is tappable — it opens that driver's
+                        profile so he can add/edit the phone number and
+                        the rest of the profile right from the chat. */}
+                    {d ? (
+                      <button type="button" className="avatar sm chat-head-avatar" onClick={() => openEditDriver(d)} aria-label={`View and edit ${name}'s profile`} title="View and edit profile">
+                        {initials(name)}
+                      </button>
+                    ) : (
+                      <span className="avatar sm static" aria-hidden="true">{initials(name)}</span>
+                    )}
                     <span className="chat-head-info">
                       <strong>{name}</strong>
                       <span className="chat-head-online">
@@ -1659,6 +1645,40 @@ export default function AdminPage() {
                 }
               }}
               onCancel={() => closeEditJob()}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Edit driver — at the page root (Faraz, 7 Dec 2026) so it opens
+          from anywhere: the Drivers tab, the Jobs tab, and the driver's
+          profile icon in the chat header. Same form as Add Driver
+          (name, phone, vehicle, home suburb, notes); saving updates the
+          driver through the backend, so the in-chat Call button dials
+          the new number straight away. */}
+      {editingDriver && (
+        <div className="modal-backdrop" onClick={() => closeEditDriver()}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <button type="button" className="back-btn" onClick={() => closeEditDriver()} aria-label="Back">
+                ‹
+              </button>
+              <h3>Edit driver</h3>
+            </div>
+            <DriverForm
+              drivers={drivers}
+              initial={editingDriver}
+              onSave={async (data) => {
+                try {
+                  const updated = await api.updateDriver(editingDriver.id, data)
+                  setDrivers((ds) => ds.map((x) => (x.id === editingDriver.id ? updated : x)))
+                  closeEditDriver()
+                  setNotice(`Driver ${updated.name} updated.`)
+                } catch (err) {
+                  if (!handleAuthError(err)) setError(err.message)
+                }
+              }}
+              onCancel={() => closeEditDriver()}
             />
           </div>
         </div>
@@ -1938,7 +1958,19 @@ function DriverPanel({ driver, jobs, weeks = [], onSaveLogin, onEdit, onDelete, 
           <span className="muted small">
             {driver.username ? `@${driver.username}` : 'No User ID yet'}
             {driver.homeSuburb ? ` · ${driver.homeSuburb}` : ''}
-            {driver.phone ? ` · ${driver.phone}` : ''}
+            {driver.phone ? (
+              <>
+                {' · '}
+                {driver.phone}
+                {/* Gold handset beside the phone number — tap to call
+                    this driver straight from their profile. */}
+                <a className="profile-call" href={`tel:${driver.phone.replace(/[^\d+]/g, '')}`} aria-label={`Call ${driver.name}`} title="Call this driver">
+                  <BarIcon name="phone" />
+                </a>
+              </>
+            ) : (
+              ''
+            )}
             {driver.vehicle ? ` · ${driver.vehicle}` : ''}
           </span>
           <span className={`presence-pill ${online ? 'on' : 'off'}`}>
@@ -2343,7 +2375,17 @@ function DriverForm({ initial, drivers = [], onSave, onCancel }) {
         </label>
         <label>
           Phone
-          <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="04XX XXX XXX" />
+          <span className="phone-field-row">
+            <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="04XX XXX XXX" />
+            {/* Gold handset beside the number — as soon as a number is
+                typed/saved it appears here, and tapping it calls the
+                driver straight from the profile. */}
+            {phone.trim() && (
+              <a className="profile-call" href={`tel:${phone.replace(/[^\d+]/g, '')}`} aria-label={`Call ${name.trim() || 'driver'}`} title="Call this driver">
+                <BarIcon name="phone" />
+              </a>
+            )}
+          </span>
         </label>
         <label>
           Vehicle
