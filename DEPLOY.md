@@ -327,7 +327,9 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
 10q. Print option in All Jobs (7 Dec 2026, evening — Faraz: "when I
     open All Jobs there should be a Print option" with daily totals,
     per-week total and each driver's total, each driver in a separate
-    column/section, printable). A gold "🖨 Print all jobs" button now
+    column/section, printable). Commit `c6d491f`, deployment
+    `6970b4d6-023b-435f-9ef6-2f856eabca71` (all stages success). A gold
+    "🖨 Print all jobs" button now
     sits under the week summary in the All Jobs view (disabled when
     the week has no jobs). Tapping it opens a print-only weekly
     report (new `frontend/src/components/AllJobsPrint.jsx`, same
@@ -348,7 +350,13 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
     Tahir 5 / $400. Print CSS in `index.css` (`print-alljobs`,
     compact tables, gold header rule, page-break-safe rows). The
     Date/Time fix (10p), homepage "+ Add a Job" and the round +
-    Post wiring are untouched — verified in the new bundle.
+    Post wiring are untouched — verified in the new live bundle
+    (`index-BqKUF3Jp.js`, CSS `index-DAbzosNN.css` — the CSS hash
+    matches the local build exactly): "Print all jobs", "+ Add a
+    Job", "Pick a driver", `post-round-btn` all present, zero "GNF".
+    Week One still 46 jobs / $3,305 via the API after deploy. The
+    tap itself needs Faraz's phone check (admin PIN session) — the
+    button opens the browser print dialog / Save as PDF.
 10r. iOS Safari centres Date/Time values (7 Dec 2026, evening — Faraz:
     "same issue, Date/Time wala nahi set ho raha"). The overflow fix
     (10p) IS live — live CSS `index-C-fARpNM.css` has the min-width:0
