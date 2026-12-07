@@ -131,6 +131,29 @@ r = await call('GET', '/api/jobs?status=accepted&driverId=ghuman');
 check('accepted job is in Ghuman accepted list', r.data.jobs.some((j) => j.id === jobId), true);
 r = await call('POST', `/api/jobs/${jobId}/accept`, { driverId: 'shahzaib' });
 check('accept again -> 409', r.status, 409);
+// Auto "I accept this job" chat message (Faraz, 7 Dec 2026): the
+// acceptance lands IN Ghuman's chat thread as a message from the driver,
+// with the job details — Admin sees it in the chat box, with the unread
+// badge; a second accept attempt adds no second message.
+r = await call('GET', '/api/messages?driverId=ghuman');
+check('accept posted exactly one chat message', r.data.messages.length, 1);
+check('auto message is from the driver, unread', [r.data.messages[0].senderRole, r.data.messages[0].isRead], ['driver', false]);
+check('auto message says I accept this job', r.data.messages[0].body.startsWith('I accept this job'), true);
+check('auto message has the job details', [
+  r.data.messages[0].body.includes('Suburb: Parramatta'),
+  r.data.messages[0].body.includes('Date: Mon 7 Dec 2026'),
+  r.data.messages[0].body.includes('Time: 09:30 AM'),
+  r.data.messages[0].body.includes('Pay: $90'),
+], [true, true, true, true]);
+r = await call('GET', '/api/messages', undefined, { 'X-Admin-PIN': 'test-pin-123' });
+const ghumanAcceptThread = r.data.threads.find((t) => t.driverId === 'ghuman');
+check('admin thread list shows the accept message unread', [ghumanAcceptThread.unreadCount, ghumanAcceptThread.messageCount, r.data.unreadCount], [1, 1, 1]);
+// The 409 re-accept above must not have added a second message.
+r = await call('GET', '/api/messages?driverId=ghuman');
+check('re-accept added no second message', r.data.messages.length, 1);
+// Clean up the auto message so the later chat tests start from a clean
+// thread (they assert exact message counts of their own).
+sqlite.prepare('DELETE FROM messages WHERE driver_id = ?').run('ghuman');
 r = await call('GET', '/api/estimate?week=2026-12-07');
 check('estimate after accept', [r.data.jobCount, r.data.grandTotal, r.data.label], [1, 90, 'Week Two']);
 r = await call('GET', '/api/weeks');

@@ -131,6 +131,49 @@ function messageOut(row) {
   };
 }
 
+// ---- Automatic "I accept this job" chat message (Faraz, 7 Dec 2026) ----
+// When a driver accepts a job from the open board, the Worker posts one
+// message into that driver's chat thread (sender_role 'driver'), so it
+// appears INSIDE the in-app chat box on both sides — Admin sees it in
+// that driver's thread, the driver sees it in Contact Us — with the job
+// details. The Admin Messages unread badge and the "tun" ding fire off
+// the normal 15s poll (the row is a plain unread driver message), and
+// the accept push already notifies Faraz's phone, so no second push is
+// fired for the message — one acceptance, one message, one push.
+// Date/time/money formats mirror frontend lib.js (fmtDate / fmtTime12 /
+// fmtMoney) so the message reads exactly like the rest of the app.
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function fmtDateLong(iso) { // YYYY-MM-DD -> "Mon 7 Dec 2026"
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (Number.isNaN(dt.getTime())) return iso;
+  return `${WEEKDAYS[dt.getUTCDay()]} ${d} ${MONTHS[m - 1]} ${y}`;
+}
+function fmtTime12b(hhmm) { // "HH:MM" (24h) -> "06:30 AM"
+  if (!hhmm) return '';
+  const [h, m] = hhmm.split(':').map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return hhmm;
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${String(h12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${ampm}`;
+}
+function fmtMoneyB(n) { // $65 / $62.99 — whole dollars without cents
+  const num = Number(n) || 0;
+  return '$' + (Number.isInteger(num) ? String(num) : num.toFixed(2));
+}
+function acceptMessageBody(job) {
+  const lines = ['I accept this job'];
+  const route = [job.pickup, job.dropoff].filter(Boolean).join(' → ');
+  if (route) lines.push(route);
+  lines.push(`Suburb: ${job.suburb}`);
+  lines.push(`Date: ${fmtDateLong(job.date)}`);
+  if (job.time) lines.push(`Time: ${fmtTime12b(job.time)}`);
+  lines.push(`Pay: ${fmtMoneyB(job.pay)}`);
+  return lines.join('\n');
+}
+
 // Open job board (Dec 2026): a posted job has NO driver yet (driver_id NULL).
 // Any driver picks their name in the Drivers Portal and accepts it —
 // accept sets driver_id and moves the job to accepted.
@@ -840,9 +883,31 @@ async function route(request, env, url, ctx) {
     if (!row) return err('Job not found', 404);
     if (row.status === 'accepted') return err('Job is already accepted', 409);
     const ts = now();
-    await db.prepare("UPDATE jobs SET driver_id = ?, status = 'accepted', accepted_at = ? WHERE id = ?").bind(driverId, ts, seg[2]).run();
+    // Conditional update: only a still-posted job can be taken. Two
+    // drivers tapping Accept at the same instant cannot both win — the
+    // second update changes 0 rows and gets the 409 below. This is also
+    // what makes the auto chat message exactly-once: it is inserted
+    // only when this update actually took the job.
+    const took = await db.prepare(
+      "UPDATE jobs SET driver_id = ?, status = 'accepted', accepted_at = ? WHERE id = ? AND status = 'posted'"
+    ).bind(driverId, ts, seg[2]).run();
+    if (!took.meta || took.meta.changes === 0) {
+      const again = await db.prepare('SELECT * FROM jobs WHERE id = ?').bind(seg[2]).first();
+      if (!again) return err('Job not found', 404);
+      return err('Job is already accepted', 409);
+    }
     const updated = await db.prepare(JOB_SELECT + ' WHERE j.id = ?').bind(seg[2]).first();
     const acceptedJob = jobOut(updated);
+    // Auto chat message (Faraz, 7 Dec 2026): the acceptance lands IN the
+    // driver's chat thread as a message from the driver — "I accept this
+    // job" + the job details — so Admin sees it right in the chat box.
+    // A plain unread driver message, so the Messages badge and the "tun"
+    // ding fire through the normal poll; the driver sees it in Contact
+    // Us too. No extra push here: the "Job accepted" push below already
+    // notifies Faraz's phone for this acceptance.
+    await db.prepare(
+      'INSERT INTO messages (id, driver_id, sender_role, body, created_at, is_read) VALUES (?, ?, ?, ?, ?, 0)'
+    ).bind(crypto.randomUUID(), driverId, 'driver', acceptMessageBody(acceptedJob), ts).run();
     // A driver just took this job — Faraz's phone gets a push (his admin
     // devices only). Drivers never see this; they get pushes for new posts.
     firePush(env, ctx, {
