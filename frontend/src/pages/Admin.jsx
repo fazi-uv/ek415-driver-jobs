@@ -72,11 +72,11 @@ export function BarIcon({ name }) {
   if (name === 'mail') return (<svg {...common}><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m2 7 10 6L22 7" /></svg>)
   if (name === 'cash') return (<svg {...common}><path d="M12 2v20" /><path d="M17 6.5c0-1.9-2.2-3-5-3s-5 1.1-5 3 1.8 2.6 5 3.2 5 1.4 5 3.3-2.2 3-5 3-5-1.1-5-3" /></svg>)
   if (name === 'user') return (<svg {...common}><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5" /></svg>)
-  // Gold phone handset (7 Dec 2026: the old text-glyph phone rendered as a
-  // RED emoji handset on iOS, so the in-chat Call buttons showed a red icon.
-  // This SVG strokes in currentColor, so it takes the gold from
-  // .chat-head-call.)
-  if (name === 'phone') return (<svg {...common}><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" /></svg>)
+  // Solid gold handset matching Faraz's screenshot (7 Dec 2026, evening):
+  // classic tilted handset, filled, in EK415 gold #e8b93a. Faraz sent the
+  // exact shape he wants — the earlier gold OUTLINE handset was replaced
+  // by this filled one. (Before that, a text glyph rendered RED on iOS.)
+  if (name === 'phone') return (<svg viewBox="0 0 24 24" fill="#e8b93a" stroke="none" aria-hidden="true"><path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z" /></svg>)
   return null
 }
 
