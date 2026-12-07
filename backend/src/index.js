@@ -522,6 +522,15 @@ async function route(request, env, url, ctx) {
       }
       return json({ ...counts, total: counts.drivers + counts.admins, vapidConfigured: !!env.VAPID_PUBLIC_KEY });
     }
+    // POST /api/push/test — admin-only: send a test push to Faraz's own
+    // admin devices, so he can prove his phone receives pushes (tap
+    // "Send test notification" in the Admin profile menu).
+    if (seg[2] === 'test' && method === 'POST') {
+      const authz = requireAdmin(request, env);
+      if (authz) return authz;
+      firePush(env, ctx, { role: 'admin', title: 'EK415 test notification', body: 'If you can see this, phone notifications are working.', url: '/admin', tag: 'ek415-test' });
+      return json({ ok: true });
+    }
   }
 
   // ---- Presence (real Online / Offline) -------------------------------------
@@ -833,7 +842,17 @@ async function route(request, env, url, ctx) {
     const ts = now();
     await db.prepare("UPDATE jobs SET driver_id = ?, status = 'accepted', accepted_at = ? WHERE id = ?").bind(driverId, ts, seg[2]).run();
     const updated = await db.prepare(JOB_SELECT + ' WHERE j.id = ?').bind(seg[2]).first();
-    return json({ job: jobOut(updated) });
+    const acceptedJob = jobOut(updated);
+    // A driver just took this job — Faraz's phone gets a push (his admin
+    // devices only). Drivers never see this; they get pushes for new posts.
+    firePush(env, ctx, {
+      role: 'admin',
+      title: 'Job accepted',
+      body: `${acceptedJob.driverName || 'A driver'} accepted ${acceptedJob.suburb} — $${acceptedJob.pay}`,
+      url: '/admin',
+      tag: `ek415-accept-${acceptedJob.id}`,
+    });
+    return json({ job: acceptedJob });
   }
 
   if (seg[1] === 'jobs' && seg.length === 4 && seg[3] === 'payment' && method === 'POST') {

@@ -11,6 +11,7 @@
 //  3. <NotificationSettings/> — lives in the profile side menu (both
 //     portals): current state + an on/off button + the iPhone hint.
 import { useCallback, useEffect, useState } from 'react'
+import { api } from '../api.js'
 import {
   pushSupported,
   pushPermission,
@@ -81,14 +82,24 @@ export function NotifyToasts() {
 
 export function NotificationPrompt({ role, driverId }) {
   const [visible, setVisible] = useState(false)
+  const [iosInstall, setIosInstall] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
     let cancelled = false
-    // Show once, only to a logged-in user on a push-capable browser who
-    // has not already decided. Never nag: one Ask, then never again.
-    if (!role || !pushSupported() || pushPermission() !== 'default' || pushPrompted()) return
+    // Show once, only to a logged-in user who has not already decided.
+    // Never nag: one Ask, then never again.
+    if (!role || pushPrompted()) return
+    // iPhone, site NOT on the Home Screen: Safari itself cannot do push
+    // at all (PushManager does not exist in a Safari tab), so the Allow
+    // prompt would never appear. Show the install steps instead — that
+    // is the only way notifications can ever arrive on an iPhone.
+    if (isIOS() && !isStandalone()) {
+      setIosInstall(true)
+      return
+    }
+    if (!pushSupported() || pushPermission() !== 'default') return
     isPushEnabled().then((enabled) => {
       if (!cancelled && !enabled) setVisible(true)
     })
@@ -96,6 +107,36 @@ export function NotificationPrompt({ role, driverId }) {
       cancelled = true
     }
   }, [role])
+
+  if (iosInstall) {
+    return (
+      <div className="notify-prompt" role="dialog" aria-label="Turn on notifications on iPhone">
+        <strong>🔔 Get notifications on your iPhone?</strong>
+        <p className="muted small">
+          iPhone only delivers notifications to a site added to the Home Screen. Do this once:
+        </p>
+        <p className="muted small" style={{ margin: '0.4rem 0 0' }}>
+          1. Tap Share (the square with an arrow) → Add to Home Screen.
+          <br />
+          2. Open EK415 from the Home Screen icon.
+          <br />
+          3. Tap Allow notifications when it asks.
+        </p>
+        <div className="notify-prompt-actions">
+          <button
+            type="button"
+            className="btn btn-ghost btn-small"
+            onClick={() => {
+              markPushPrompted()
+              setIosInstall(false)
+            }}
+          >
+            Not now
+          </button>
+        </div>
+      </div>
+    )
+  }
 
   if (!visible) return null
 
@@ -144,6 +185,7 @@ export function NotificationSettings({ role, driverId }) {
   const [state, setState] = useState('checking') // checking | on | off | blocked | unsupported
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [testSent, setTestSent] = useState(false)
 
   const refresh = useCallback(async () => {
     if (!pushSupported()) {
@@ -179,6 +221,21 @@ export function NotificationSettings({ role, driverId }) {
     }
   }
 
+  // Admin only: send a test push to Faraz's own admin devices, so he can
+  // prove his phone receives pushes without waiting for a real event.
+  async function sendTest() {
+    setBusy(true)
+    setError('')
+    try {
+      await api.pushTest()
+      setTestSent(true)
+    } catch (err) {
+      setError(err.message || 'Could not send the test notification.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <div className="notify-settings">
       <div className="notify-settings-row">
@@ -200,6 +257,14 @@ export function NotificationSettings({ role, driverId }) {
       </div>
       {state === 'blocked' && isIOS() && !isStandalone() && <IosHint />}
       {state === 'off' && isIOS() && !isStandalone() && <IosHint />}
+      {state === 'unsupported' && isIOS() && !isStandalone() && <IosHint />}
+      {state === 'on' && role === 'admin' && (
+        <div style={{ marginTop: '0.5rem' }}>
+          <button type="button" className="btn btn-ghost btn-small" onClick={sendTest} disabled={busy}>
+            {testSent ? 'Test sent — check your phone' : 'Send test notification'}
+          </button>
+        </div>
+      )}
       {error && <p className="error small">{error}</p>}
     </div>
   )

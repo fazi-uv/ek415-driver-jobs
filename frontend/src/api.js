@@ -182,6 +182,9 @@ export const api = {
   unsubscribePush: (endpoint) =>
     request('/api/push/subscribe', { method: 'DELETE', body: { endpoint } }).then((d) => d),
   pushStatus: () => request('/api/push/status', { pin: true, retry: true }),
+  // Admin-only test push — sends a test notification to Faraz's own admin
+  // devices so he can prove his phone receives pushes.
+  pushTest: () => request('/api/push/test', { method: 'POST', pin: true }),
 
   // --- Driver ↔ admin chat (Contact Us) — one thread per driver ---
   // Driver sends (open, logged-in driver); admin replies with the admin
