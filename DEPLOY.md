@@ -515,7 +515,19 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
     jobs / $3,305 via the API after deploy. Final check needs Faraz's
     phone: send a chat message and confirm NO "New job posted"
     banner appears; post a real job and confirm exactly one appears.
-    Commit <pending>, deployment <pending>.
+    Commit c968dd60cc8c7a91a2781766b2ae4d58f48f7c81, deployment
+    1ffbdb7c-0833-4073-881f-99d100dcd48a (all stages success). NOTE on
+    that deploy: it was triggered for c968dd60, but two sibling agents
+    pushed to main in between (Date/Time icon pickers f3ef130, docs
+    3cda38c), and the build that went live is from HEAD 3cda38c — which
+    contains this fix as an ancestor. Verified in the LIVE bundle
+    (JS index-CFbBoC-R.js, CSS index-Cb_tU8u5.css): the poll effect
+    now reads the new-job banner from the posted-jobs list, the
+    message banner from the chat thread, Earnings from the accepted
+    list and weeks from listWeeks — all six positions correct;
+    "Print all jobs", "+ Add a Job", `post-round-btn` present, zero
+    "GNF"; Worker health ok, Week One still 46 jobs / $3,305. The
+    currently active deployment is dc7dcca8 (same commit 3cda38c).
 10x. Admin header branding — EK415 instead of "Driver Jobs" (7 Dec
     2026, evening — Faraz, confirmed twice: "Admin Panel mein jahan
     Drivers Jobs likha hai, wahan EK415 aana chahiye"). The mobile
