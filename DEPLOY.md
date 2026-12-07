@@ -636,6 +636,29 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
     phone.
     Commit 4fbafb7ac07ea6bc00e2aa1dd9737b841cedb9f7, deployment
     e52f336a-d6a0-44e7-a128-63cd2f2e254e
+10ab. In-chat Call button phone icon — Faraz's exact handset shape in
+    gold #e8b93a (7 Dec 2026, evening — Faraz sent a screenshot of the
+    icon he wants: a classic tilted handset, and then clarified the
+    colour is YELLOW/gold, not black). The gold OUTLINE handset from
+    10aa was replaced with a SOLID FILLED handset matching his
+    screenshot's shape (Material "call" path), with fill #e8b93a baked
+    into the SVG so the colour is exact on both in-chat Call buttons
+    (Admin chat → driver, driver chat → admin); the driver-profile
+    handsets (10z) use the same BarIcon phone, so they match too.
+    Call behaviour unchanged: Admin still dials the driver's saved
+    number, driver still dials the admin number. Verified in the new
+    live bundle (JS index-v0N_rTii.js, CSS index-Bc1qiKNt.css):
+    filled handset path "M6.62 10.79" present, old outline path "M22
+    16.92" gone, "#e8b93a" present, "Call Faraz" present, tel: x5,
+    zero phone glyph, zero "GNF", "+ Add a Job", "Pick a driver" and
+    `post-round-btn` present, CSS has `.chat-head-call svg`, the
+    WebKit date-and-time-value rules and `print-alljobs` intact
+    (Date/Time 10r/10y, Print 10v, delete sync 10t, Call buttons 10u,
+    header 10x, profile 10z untouched). Worker health ok; Week One
+    still 46 jobs / $3,305 via the live API. Faraz to check the icon
+    on his phone.
+    Commit fb09510604d095dbdbab95166989d9f665903ca5, deployment
+    56ce27ce-81f5-40a0-97fd-ed77bcfbf9f8
 11. `/estimate` redirects to `/admin` — there is no standalone Estimate
     portal (two portals only: Admin + Driver).
 
