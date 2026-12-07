@@ -718,15 +718,15 @@ export default function AdminPage() {
 
   return (
     <section className="page page-admin">
-      {/* Screenshot header: EK415 logo + gold F avatar (opens the profile
+      {/* Screenshot header: DRIVER JOBS + gold F avatar (opens the profile
           menu). The admin lock AND the message-sound toggle live ONLY in
           the profile menu (avatar, top corner) — nothing else in the
-          header. */}
+          header. (Faraz, 7 Dec 2026: the generated ek415-logo.png looked
+          bad — the header is back to the original "Driver Jobs" title
+          exactly as before update #6; the gold EK monogram stays on the
+          login hero.) */}
       <div className="screen-head">
-        <div className="header-brand">
-          <img src="/ek415-logo.png" alt="EK415" className="header-logo" />
-          <span className="header-logo-text">EK415</span>
-        </div>
+        <h2 className="screen-head-title">Driver Jobs</h2>
         <button
           type="button"
           className="avatar"
@@ -866,10 +866,17 @@ export default function AdminPage() {
               the form itself opens full-screen — same fields as before
               (driver chips, pickup/drop-off with suggestions, suburb,
               date/time, pay, note). On submit the job posts and it goes
-              back to the Jobs view, on the new job's week. */}
-          <button type="button" className="btn btn-gold" onClick={() => openPostForm()}>
-            + Post a Job
-          </button>
+              back to the Jobs view, on the new job's week. Beside it,
+              "Add Job" opens the SEPARATE Add Job form (driver list at
+              the top, manual job entry) — Post a Job itself is untouched. */}
+          <div className="dash-actions">
+            <button type="button" className="btn btn-gold" onClick={() => openPostForm()}>
+              + Post a Job
+            </button>
+            <button type="button" className="btn btn-gold" onClick={() => openAddJob()}>
+              Add Job
+            </button>
+          </div>
           {postOpen && (
             <div className="post-job-overlay" role="dialog" aria-label="Post a job">
               <div className="screen-head">
@@ -906,15 +913,12 @@ export default function AdminPage() {
               </button>
               <h2 className="screen-head-title plain" style={{ flex: 1 }}>Drivers</h2>
             </div>
-            {/* Add Job is the main button here (Faraz, 7 Dec 2026): it
-                REPLACES "+ Add Driver" as the prominent button in the
-                Drivers section. It opens the separate Add Job form —
-                the full driver list at the top, pick one, fill in the
-                job, and it is added straight to that driver. Adding a
-                driver still works — the small "+ Add Driver" by the
-                drivers list heading below opens the Add Driver form. */}
-            <button type="button" className="btn btn-gold" onClick={() => openAddJob()}>
-              Add Job
+            {/* "+ Add Driver" is the main button here (Faraz, 7 Dec 2026,
+                corrected): it opens the Add Driver form full-screen, as
+                before update #6. "Add Job" lives beside "+ Post a Job"
+                in the Post tab — it is NOT in the Drivers section. */}
+            <button type="button" className="btn btn-gold" onClick={() => openAddForm()}>
+              + Add Driver
             </button>
             {addOpen && (
               <div className="full-form-overlay" role="dialog" aria-label="Add driver">
@@ -937,9 +941,6 @@ export default function AdminPage() {
           <div className="card">
             <div className="section-head">
               <h3>Drivers ({drivers.length})</h3>
-              <button type="button" className="btn btn-ghost btn-small" onClick={() => openAddForm()}>
-                + Add Driver
-              </button>
             </div>
             <p className="muted small">
               Tap a driver&apos;s name to open their full-screen detail — their User ID and PIN at the top, then

@@ -226,11 +226,16 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
     a highway at sunset, 8s, 854×480, 262 KB) + poster
     `login-cars-poster.jpg`, muted/autoplay/loop/playsinline, dark tint
     overlay; the headless-Chromium check cannot decode H.264, so the
-    poster shows there — real phones play the video. (f) Header logo:
-    `frontend/public/ek415-logo.png` (gold EK monogram, 256×256) + "EK415"
-    wordmark replaces the "Driver Jobs" text in the Admin AND Driver
-    headers; every `.screen-head` is sticky (pinned at the top while
-    content scrolls under it). (g) All-forms standard: every form
+    poster shows there — real phones play the video. (f) Header logo —
+    REVERTED 7 Dec 2026 (same day, Faraz's correction): the generated
+    `frontend/public/ek415-logo.png` looked bad to Faraz and is NOT used
+    in any header any more. Admin AND Driver headers are back to the
+    ORIGINAL "Driver Jobs" title exactly as before update #6 (verified
+    against commit 5921516); the gold EK monogram stays on the login hero
+    (LoginPanel, unchanged). The PNG file still sits unused in
+    `frontend/public/` — snapshot pushes cannot delete files, remove it
+    from the GitHub web UI if wanted. Headers stay sticky
+    (`position: sticky` on `.screen-head`). (g) All-forms standard: every form
     (Post/Add Job, Add/Edit Driver, Edit Job, login, PIN strip, chat
     input, Range filter) uses the same glass styling, equal full-width
     fields, 48px field/button heights, same label style; Add Driver
@@ -249,6 +254,14 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
     `Driver.jsx` — currently EMPTY, so the button is hidden there by
     design (the build even strips it); set the number and it appears.
     Never invent the number.
+10m. Button placement correction (7 Dec 2026, same day as #6, one more
+    deploy with the logo revert above): Post Job tab now has "+ Post a
+    Job" AND "Add Job" side by side (equal gold buttons, `dash-actions`
+    row); "Add Job" opens the separate Add Job form. Drivers section is
+    back to "+ Add Driver" ONLY as the main gold button (opens the Add
+    Driver form, as before update #6) — no "Add Job" button in the
+    Drivers section, no "Add Admin" button anywhere. Post a Job itself
+    was not changed.
 11. `/estimate` redirects to `/admin` — there is no standalone Estimate
     portal (two portals only: Admin + Driver).
 

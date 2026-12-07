@@ -640,13 +640,12 @@ export default function DriverPage() {
 
   return (
     <section className="page page-driver">
-      {/* Screenshot header: EK415 logo + the driver's avatar (opens the
-          profile menu). */}
+      {/* Screenshot header: DRIVER JOBS + the driver's avatar (opens the
+          profile menu). (Faraz, 7 Dec 2026: generated ek415-logo.png
+          removed — header back to the original "Driver Jobs" title
+          exactly as before update #6.) */}
       <div className="screen-head">
-        <div className="header-brand">
-          <img src="/ek415-logo.png" alt="EK415" className="header-logo" />
-          <span className="header-logo-text">EK415</span>
-        </div>
+        <h2 className="screen-head-title">Driver Jobs</h2>
         <button
           type="button"
           className="avatar"
