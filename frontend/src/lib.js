@@ -64,7 +64,14 @@ export function mondayOf(iso) {
   return `${yy}-${mm}-${dd}`
 }
 
-/** Group jobs (already date-sorted) by date, preserving order. */
+/** Scroll the app's scrollable <main> to the top (the page itself never
+    scrolls — see the stable-shell rules in index.css). Falls back to the
+    window for any page without a <main>. */
+export function scrollMainToTop() {
+  const main = document.querySelector('main')
+  if (main) main.scrollTo(0, 0)
+  else window.scrollTo(0, 0)
+}
 export function groupByDay(jobs) {
   const groups = []
   const byDate = new Map()

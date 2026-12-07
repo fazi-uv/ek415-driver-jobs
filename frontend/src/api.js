@@ -21,19 +21,36 @@ export function hasPin() {
   return !!getPin()
 }
 
-// Logged-in driver (Drivers tab login). Kept in localStorage so a driver
-// stays logged in across visits on their own phone.
+// Logged-in driver (Drivers tab login). Kept in localStorage when
+// "Remember me" is on, sessionStorage when it is off — so a driver stays
+// logged in across visits on their own phone, or only for this tab.
+// The PIN itself is never stored in the browser — only the driver's
+// identity (id, name, User ID, phone).
 export function getDriverLogin() {
   try {
-    return JSON.parse(localStorage.getItem(DRIVER_KEY) || 'null')
+    return JSON.parse(localStorage.getItem(DRIVER_KEY) || sessionStorage.getItem(DRIVER_KEY) || 'null')
   } catch {
     return null
   }
 }
 
-export function setDriverLogin(driver) {
-  if (driver) localStorage.setItem(DRIVER_KEY, JSON.stringify({ id: driver.id, name: driver.name, phone: driver.phone || '' }))
-  else localStorage.removeItem(DRIVER_KEY)
+export function setDriverLogin(driver, remember = true) {
+  localStorage.removeItem(DRIVER_KEY)
+  sessionStorage.removeItem(DRIVER_KEY)
+  if (driver) {
+    const saved = JSON.stringify({ id: driver.id, name: driver.name, username: driver.username || null, phone: driver.phone || '' })
+    if (remember) localStorage.setItem(DRIVER_KEY, saved)
+    else sessionStorage.setItem(DRIVER_KEY, saved)
+  }
+}
+
+// Admin sign-in check: a GET /api/drivers with the PIN succeeds (200)
+// only when the PIN is right — the response is discarded, the status is
+// the answer. Used by the login screen's Admin side.
+export async function validateAdminPin() {
+  const res = await fetch(`${BASE}/api/drivers`, { headers: { 'X-Admin-PIN': getPin() } })
+  if (!res.ok) throw new Error('Wrong PIN — check the PIN and try again.')
+  return true
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -128,14 +145,17 @@ export const api = {
   settleDriver: (driverId) =>
     request(`/api/drivers/${driverId}/settle`, { method: 'POST', body: {}, pin: true }),
 
-  // --- Driver login (name + personal PIN set by Faraz) ---
+  // --- Driver login (User ID + personal PIN set by Faraz) ---
   // Accept takes the accepting driver's id — the job moves to their name.
   acceptJob: (id, driverId) =>
     request(`/api/jobs/${id}/accept`, { method: 'POST', body: { driverId } }).then((d) => d.job),
-  // Driver login: name + the personal PIN Faraz gave that driver. The PIN
-  // itself is never stored in the browser — only the driver's identity.
-  loginDriver: (name, pin) =>
-    request('/api/drivers/login', { method: 'POST', body: { name, pin } }).then((d) => d.driver),
+  // Driver login: the User ID Faraz allotted + the personal PIN Faraz
+  // gave that driver. A driver with no User ID set yet can still sign in
+  // with their name + PIN (the server falls back to the name) — the
+  // same field takes either. The PIN itself is never stored in the
+  // browser — only the driver's identity.
+  loginDriver: (username, pin) =>
+    request('/api/drivers/login', { method: 'POST', body: { username, pin } }).then((d) => d.driver),
 
   // --- Driver ↔ admin chat (Contact Us) — one thread per driver ---
   // Driver sends (open, logged-in driver); admin replies with the admin

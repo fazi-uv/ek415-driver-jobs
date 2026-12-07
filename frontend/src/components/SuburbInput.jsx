@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api.js'
 
-// Suburb field with auto-suggestion from GET /api/suburbs?q= only.
-// Free-text entry is always allowed — a suburb need not come from the list.
+// Address field with auto-suggestion from GET /api/suburbs?q= only.
+// Free-text entry is always allowed — a value need not come from the list.
 // Never Google Maps (Faraz's key is browser-restricted).
-export default function SuburbInput({ value, onChange, placeholder = 'Suburb (e.g. Paddington)', required = false, inputId }) {
+// `fillWith`: 'suburb' (default — tapping a suggestion fills the suburb
+// short name, for the Suburb field) or 'display' (fills the full address
+// line, for Pickup / Drop-off fields). Tapping a suggestion always fills
+// the field.
+export default function SuburbInput({ value, onChange, placeholder = 'Suburb (e.g. Paddington)', required = false, inputId, fillWith = 'suburb' }) {
   const [suggestions, setSuggestions] = useState([])
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
@@ -48,7 +52,7 @@ export default function SuburbInput({ value, onChange, placeholder = 'Suburb (e.
   }
 
   function pick(s) {
-    onChange(s.suburb)
+    onChange(fillWith === 'display' ? s.display : s.suburb)
     setSuggestions([])
     setOpen(false)
   }

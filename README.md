@@ -4,14 +4,14 @@ One app, one shared database, two portals for Faraz's EK415 driver jobs in Sydne
 
 | Portal | Route | Who | What |
 |---|---|---|---|
-| **Admin Portal** | `/admin` | Faraz only (PIN) | Five tabs — Post Job, Drivers, Jobs, Estimate (full pay summary embedded), Messages (all drivers, chat with any driver). Add drivers, post jobs (no driver at post time), week-wise view of all jobs showing who accepted each one |
-| **Drivers Job Portal** | `/driver` | Drivers only | Login with name + personal PIN (set by Faraz in Admin), then the open board: all posted jobs, **Accept** any of them; My Jobs; Contact Us (two-way chat with Faraz) |
+| **Admin Portal** | `/admin` | Faraz only (User ID "fraz admin" + PIN) | Six tabs — Home (Dashboard), Post Job, Drivers, Jobs, Estimate (full pay summary embedded), Messages (all drivers, chat with any driver). Add drivers, post jobs (no driver at post time), week-wise view of all jobs showing who accepted each one |
+| **Drivers Job Portal** | `/driver` | Drivers only | Login with User ID + personal PIN (set by Faraz in Admin), then the open board: all posted jobs, **Accept** any of them; My Jobs; Contact Us (two-way chat with Faraz) |
 
-The home page (`/`) is a clean landing: just two big options, **Admin** and **Driver**. Estimate lives ONLY as a tab inside the Admin panel — there is no standalone `/estimate` portal (an old link redirects to `/admin`).
+The home page (`/`) is the login screen (design screen 00): EK415 branding, an Admin/Driver switch, and User ID + PIN on both sides. Estimate lives ONLY as a tab inside the Admin panel — there is no standalone `/estimate` portal (an old link redirects to `/admin`).
 
 ## The flow (automatic, no copying between portals)
 1. Faraz posts a job in **Admin** (date + time, pickup, drop-off, suburb, pay, additional note — no driver chosen) → it appears on the **open board** in the **Drivers Job Portal** as "Not accepted yet".
-2. A driver logs in on the Drivers tab (name + the personal PIN Faraz gave them) and taps **Accept** on any open job → the job leaves the board and lands in the **Admin panel → Estimate tab** under that driver's name, with its pay, date and time — and in Admin → Jobs as "Accepted by <name>".
+2. A driver logs in on the Drivers tab (User ID + the personal PIN Faraz gave them) and taps **Accept** on any open job → the job leaves the board and lands in the **Admin panel → Estimate tab** under that driver's name, with its pay, date and time — and in Admin → Jobs as "Accepted by <name>".
 3. Faraz can also add jobs directly in **Estimate** (manual add) — those are already-done work, so they appear in the totals immediately and never go through the Driver Portal.
 4. Chat: a driver opens **Contact Us** in the Drivers tab and messages Faraz; in **Admin → Messages** all drivers are listed, the messaging driver shows a notification badge, Faraz taps the driver and replies in the chat. The driver's own messages show "Sent" until Faraz opens the thread, then "View". A new driver message while the admin panel is open plays a short "tun" ding (Sound On/Off toggle in the admin header).
 
@@ -56,7 +56,7 @@ node scripts/test-db.mjs       # schema + seed + post → accept → estimate �
 ## Auth (v1, simple — see API.md)
 - Reads are open (drivers need to see jobs without a login).
 - Admin writes need `X-Admin-PIN` = the `ADMIN_PIN` Worker secret. Faraz picks the PIN at deploy time; it is never written in this repo.
-- Drivers log in by name + personal PIN (`POST /api/drivers/login`). Faraz sets a different PIN for every driver in the Admin Drivers tab — a PIN box sits in front of every driver row, showing the current PIN with a Set button — and gives each driver their name + PIN personally. No self-registration, no OTP. The login is remembered on their phone (the PIN itself is never stored in the browser). Accept uses the logged-in driver. A driver with no PIN set cannot log in yet ("ask Faraz for your login PIN").
+- Drivers log in by User ID + personal PIN (`POST /api/drivers/login`). Faraz sets a different User ID and PIN for every driver in the Admin Drivers tab — tap a driver to open their panel: the login strip at the top shows the allotted User ID (✎ Edit) and the PIN pre-filled below it; editing either updates automatically (auto-save, no Save button) — and gives each driver their User ID + PIN personally. A driver with no User ID set yet can still log in with their name + PIN. No self-registration, no OTP. The login is remembered on their phone (the PIN itself is never stored in the browser). Accept uses the logged-in driver. A driver with no PIN set cannot log in yet ("ask Faraz for your login PIN").
 - Driver PINs are stored in plain text in D1 (`drivers.pin`) so Faraz can see them in the Admin panel; they are only ever returned to a request carrying a valid admin PIN. Open reads never include them.
 
 ## Decisions Faraz should confirm

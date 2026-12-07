@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, getDriverLogin, setDriverLogin } from '../api.js'
-import { fmtMoney, fmtDateTime, fmtDay, fmtWeekRange, groupByDay, sameJSON, sumPay } from '../lib.js'
+import { fmtMoney, fmtDateTime, fmtDay, fmtWeekRange, groupByDay, sameJSON, scrollMainToTop, sumPay } from '../lib.js'
+import LoginPanel from '../components/LoginPanel.jsx'
 import { WeekPicker } from './Admin.jsx'
 
 // /driver — Drivers Job Portal (drivers only).
-// LOGIN FIRST: a driver enters their NAME + the personal PIN Faraz gave
-// them, and taps Enter. Faraz sets each driver's PIN in the Admin Drivers
-// tab — a driver with no PIN set yet cannot log in and is told to ask
-// Faraz. The login is remembered on the phone, shown as "Logged in as …",
-// with a Switch option. The PIN itself is never stored in the browser.
+// LOGIN FIRST: a driver enters their USER ID (the one Faraz allotted them —
+// or their name, until Faraz sets a User ID) + the personal PIN Faraz gave
+// them, and taps Sign In. Faraz sets each driver's User ID and PIN in the
+// Admin Drivers tab — a driver with no PIN set yet cannot log in and is
+// told to ask Faraz. The login is remembered on the phone (when Remember
+// me is on), shown as "Logged in as …", with a Switch option. The PIN
+// itself is never stored in the browser.
 // OPEN BOARD: all posted jobs show here for every driver — not filtered by
 // driver. The logged-in driver taps Accept on any open job; it leaves the
 // board and appears under their name in the Estimate tab of the Admin panel
@@ -21,9 +24,6 @@ import { WeekPicker } from './Admin.jsx'
 export default function DriverPage() {
   const [drivers, setDrivers] = useState([])
   const [login, setLogin] = useState(() => getDriverLogin())
-  const [loginName, setLoginName] = useState('')
-  const [loginPin, setLoginPin] = useState('')
-  const [loggingIn, setLoggingIn] = useState(false)
   const [weeks, setWeeks] = useState([])
   const [week, setWeek] = useState('')
   const [posted, setPosted] = useState([]) // open board — all posted jobs, any driver
@@ -55,7 +55,7 @@ export default function DriverPage() {
     const onView = (e) => {
       if (e.detail === 'board' || e.detail === 'mine' || e.detail === 'contact') {
         setView(e.detail)
-        window.scrollTo(0, 0)
+        scrollMainToTop()
       }
     }
     window.addEventListener('ek415:driver-login-change', syncLogin)
@@ -146,26 +146,14 @@ export default function DriverPage() {
     }
   }, [driverId, week])
 
-  async function doLogin(e) {
-    e.preventDefault()
-    setError('')
-    setNotice('')
-    if (!loginName.trim()) return setError('Enter your name.')
-    if (!loginPin.trim()) return setError('Enter your login PIN.')
-    setLoggingIn(true)
-    try {
-      const driver = await api.loginDriver(loginName.trim(), loginPin.trim())
-      setDriverLogin(driver)
-      setLogin({ id: driver.id, name: driver.name, phone: driver.phone || '' })
-      window.dispatchEvent(new Event('ek415:driver-login-change'))
-      setLoginName('')
-      setLoginPin('')
-      setNotice(`Welcome, ${driver.name} — pick any open job below and accept it.`)
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setLoggingIn(false)
-    }
+  // Driver sign-in (User ID + PIN) via the shared login panel. On success
+  // the driver is remembered (localStorage when Remember me is on,
+  // sessionStorage when it is off) and the page greets them.
+  function doDriverLogin(driver, remember) {
+    setDriverLogin(driver, remember)
+    setLogin({ id: driver.id, name: driver.name, username: driver.username || null, phone: driver.phone || '' })
+    window.dispatchEvent(new Event('ek415:driver-login-change'))
+    setNotice(`Welcome, ${driver.name} — pick any open job below and accept it.`)
   }
 
   function switchDriver() {
@@ -273,7 +261,7 @@ export default function DriverPage() {
       <p className="eyebrow">Drivers · Open board</p>
       <h2>Drivers Job Portal</h2>
       <p className="muted">
-        Log in with your name and the personal PIN Faraz gave you, then accept any open job. Accepted jobs move to
+        Log in with your User ID and the personal PIN Faraz gave you, then accept any open job. Accepted jobs move to
         your name in the Admin panel. You cannot change pay or any job details.
       </p>
       {error && <p className="error">{error}</p>}
@@ -284,6 +272,7 @@ export default function DriverPage() {
           <div className="login-state">
             <span>
               Logged in as <strong className="gold">{login.name}</strong>
+              {login.username ? <span className="muted"> · @{login.username}</span> : null}
               {login.phone ? <span className="muted"> · {login.phone}</span> : null}
             </span>
             <button type="button" className="btn btn-outline btn-small" onClick={switchDriver}>
@@ -291,41 +280,7 @@ export default function DriverPage() {
             </button>
           </div>
         ) : (
-          <form className="login-form" onSubmit={doLogin}>
-            <h3>Driver login</h3>
-            <div className="form-grid">
-              <label>
-                Your name *
-                <input
-                  type="text"
-                  value={loginName}
-                  onChange={(e) => setLoginName(e.target.value)}
-                  placeholder="e.g. Ghuman"
-                  autoComplete="name"
-                  required
-                />
-              </label>
-              <label>
-                Your login PIN *
-                <input
-                  type="password"
-                  value={loginPin}
-                  onChange={(e) => setLoginPin(e.target.value)}
-                  placeholder="PIN Faraz gave you"
-                  autoComplete="current-password"
-                  required
-                />
-              </label>
-            </div>
-            <div className="form-actions">
-              <button type="submit" className="btn btn-gold btn-big" disabled={loggingIn}>
-                {loggingIn ? 'Entering…' : 'Enter'}
-              </button>
-            </div>
-            <p className="muted small">
-              No PIN yet? Ask Faraz — he sets each driver&apos;s PIN in the Admin panel and gives it to you personally.
-            </p>
-          </form>
+          <LoginPanel initialRole="driver" lockRole compact onDriverLogin={doDriverLogin} />
         )}
       </div>
 
@@ -412,6 +367,7 @@ export default function DriverPage() {
 
           <div className="card">
             <h3>Your accepted jobs ({accepted.length})</h3>
+            <p className="muted small">GNF = Job not fulfilled. Faraz marks a job Fulfilled in the Admin panel once it is done.</p>
             {accepted.length === 0 ? (
               <p className="muted">Nothing accepted yet in this week.</p>
             ) : (
@@ -445,18 +401,20 @@ export default function DriverPage() {
                           <td className="time">{job.time || '—'}</td>
                           <td className="money">{fmtMoney(job.pay)}</td>
                           <td>
-                            <span className={`badge ${job.paymentStatus}`}>{job.paymentStatus}</span>
+                            <span className={`badge ${job.paymentStatus}`}>{job.paymentStatus === 'paid' ? 'Paid' : 'Unpaid'}</span>
                           </td>
                           <td>
                             {/* Fulfillment — always one of the two states,
-                                never blank. "Job not fulfilled" stays
-                                visible until Faraz marks it fulfilled in
-                                the Admin panel; the silent refresh flips
-                                it to "Fulfilled" on its own. */}
+                                never blank. "GNF" is the short label for
+                                "Job not fulfilled" (the full wording
+                                overflowed the card on a phone); it stays
+                                until Faraz marks it fulfilled in the Admin
+                                panel; the silent refresh flips it to
+                                "Fulfilled" on its own. */}
                             {job.fulfilled ? (
                               <span className="badge fulfilled">Fulfilled</span>
                             ) : (
-                              <span className="badge not-fulfilled">Job not fulfilled</span>
+                              <span className="badge not-fulfilled" title="Job not fulfilled">GNF</span>
                             )}
                           </td>
                         </tr>
@@ -489,7 +447,7 @@ export default function DriverPage() {
           </div>
           {!login ? (
             <div className="chat-fullscreen-empty">
-              <p className="muted">Log in with your name + PIN to chat with Faraz.</p>
+              <p className="muted">Log in with your User ID + PIN to chat with Faraz.</p>
               <button type="button" className="btn btn-gold" onClick={() => setView('board')}>
                 Go to log in
               </button>
@@ -550,7 +508,7 @@ export default function DriverPage() {
               className={view === v.id ? 'active' : ''}
               onClick={() => {
                 setView(v.id)
-                window.scrollTo(0, 0)
+                scrollMainToTop()
               }}
             >
               {v.label}

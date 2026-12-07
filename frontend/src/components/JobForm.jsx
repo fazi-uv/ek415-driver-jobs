@@ -115,20 +115,22 @@ export default function JobForm({
             </label>
             <label>
               Pickup
-              <input
-                type="text"
+              <SuburbInput
                 value={row.pickup}
-                onChange={(e) => setRow(i, { pickup: e.target.value })}
-                placeholder="Pickup place"
+                onChange={(v) => setRow(i, { pickup: v })}
+                placeholder="Start typing an address"
+                fillWith="display"
+                inputId={`pickup-${i}`}
               />
             </label>
             <label>
               Drop-off
-              <input
-                type="text"
+              <SuburbInput
                 value={row.dropoff}
-                onChange={(e) => setRow(i, { dropoff: e.target.value })}
-                placeholder="Drop-off place"
+                onChange={(v) => setRow(i, { dropoff: v })}
+                placeholder="Start typing an address"
+                fillWith="display"
+                inputId={`dropoff-${i}`}
               />
             </label>
             <label className="span-2">

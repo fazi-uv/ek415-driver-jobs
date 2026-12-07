@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import AdminPage from './pages/Admin.jsx'
 import DriverPage from './pages/Driver.jsx'
+import LoginPanel from './components/LoginPanel.jsx'
 import { getDriverLogin, setDriverLogin, hasPin, setPin } from './api.js'
+import { scrollMainToTop } from './lib.js'
 
 // Tiny pathname router (no dependency). TWO portals only: /admin and
 // /driver, from the landing page (/). Estimate lives ONLY as a tab inside
@@ -31,9 +33,9 @@ function currentPath() {
   return p
 }
 
-// A logged-in driver never sees the landing page's Admin card: send them
-// straight to the driver portal. An unlocked admin goes straight to the
-// admin panel. Anyone else sees the landing choice.
+// A logged-in driver never sees the landing page's login screen: send them
+// straight to /driver from there. An unlocked admin goes straight to the
+// admin panel. Anyone else sees the login screen.
 function resolvePath(p) {
   if (p === '/') {
     if (hasPin()) return '/admin'
@@ -42,24 +44,23 @@ function resolvePath(p) {
   return p
 }
 
-// Clean landing page: two big options and nothing else. Driver goes to the
-// driver login (name + the personal PIN Faraz gave them); Admin goes to the
-// admin panel (ADMIN_PIN gate).
+// Landing = the login screen (design screen 00): EK415 branding, an
+// Admin/Driver switch, and on both sides a User ID + PIN. Admin signs in
+// with User ID "fraz admin" + the admin PIN; a driver with the User ID
+// Faraz allotted them + their personal PIN. There is no note text under
+// Sign In.
 function Landing({ go }) {
   return (
     <section className="landing">
-      <p className="eyebrow">EK415 · Driver Jobs</p>
-      <h1 className="landing-title">Who are you?</h1>
-      <div className="landing-choices">
-        <button type="button" className="landing-card" onClick={() => go('/admin')}>
-          <span className="landing-card-title">Admin</span>
-          <span className="landing-card-sub">Post jobs, manage drivers &amp; pay</span>
-        </button>
-        <button type="button" className="landing-card" onClick={() => go('/driver')}>
-          <span className="landing-card-title">Driver</span>
-          <span className="landing-card-sub">Log in with the PIN Faraz gave you</span>
-        </button>
-      </div>
+      <LoginPanel
+        initialRole="admin"
+        onAdminUnlock={() => go('/admin')}
+        onDriverLogin={(driver, remember) => {
+          setDriverLogin(driver, remember)
+          window.dispatchEvent(new Event('ek415:driver-login-change'))
+          go('/driver')
+        }}
+      />
     </section>
   )
 }
@@ -123,7 +124,7 @@ export default function App() {
     }
     setPath(target)
     setMenuOpen(false)
-    window.scrollTo(0, 0)
+    scrollMainToTop()
   }
 
   const route = ROUTES.find((r) => r.path === path)
@@ -179,12 +180,12 @@ export default function App() {
       </header>
       <main>
         {isLanding ? <Landing go={go} /> : <Page />}
+        {!isLanding && (
+          <footer className="footer">
+            EK415 Driver Jobs · Admin posts jobs, drivers accept them, Estimate shows what is owed.
+          </footer>
+        )}
       </main>
-      {!isLanding && (
-        <footer className="footer">
-          EK415 Driver Jobs · Admin posts jobs, drivers accept them, Estimate shows what is owed.
-        </footer>
-      )}
 
       {/* Driver side menu: the driver's own things only — never anything
           admin-related, and no Admin option anywhere. */}
@@ -193,7 +194,7 @@ export default function App() {
           open={menuOpen}
           onClose={() => setMenuOpen(false)}
           title={driverLogin ? driverLogin.name : 'Driver'}
-          subtitle={driverLogin ? 'Driver · EK415' : 'Log in with your name + PIN'}
+          subtitle={driverLogin ? 'Driver · EK415' : 'Log in with your User ID + PIN'}
         >
           <button type="button" className="drawer-item" onClick={() => driverMenuAction('mine')}>
             My Jobs

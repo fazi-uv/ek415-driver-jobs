@@ -21,8 +21,20 @@
 
 * { box-sizing: border-box; }
 
+/* --- Stable shell (browser-only app): the PAGE never scrolls. The app
+   is exactly one viewport tall (stable svh units, so the mobile browser
+   chrome showing/hiding never resizes it) and only <main> scrolls
+   internally, with a stable scrollbar gutter — so front panels never
+   move, shake or shift when the content inside them scrolls. The top bar
+   and the fixed bottom bar stay put; the footer scrolls with the content
+   inside <main>. */
+html { height: 100%; scrollbar-gutter: stable; }
+
 body {
   margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
   background: var(--black);
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
@@ -122,7 +134,21 @@ p { margin: 0.25rem 0 0.75rem; }
 }
 .brand-name { font-weight: 700; color: var(--text); }
 
-main { max-width: 980px; margin: 0 auto; padding: 1rem; }
+/* The app shell: one stable viewport tall, top bar + scrolling content. */
+.app { height: 100svh; display: flex; flex-direction: column; min-height: 0; }
+
+main {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 1rem;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
 .page { display: flex; flex-direction: column; gap: 1rem; }
 .page-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
 .footer { text-align: center; color: var(--muted); font-size: 0.85rem; padding: 1.5rem 1rem 2rem; }
@@ -293,7 +319,8 @@ label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; c
 .badge.not-fulfilled { background: rgba(240, 192, 64, 0.15); color: var(--gold-bright); border: 1px solid var(--gold-soft); text-transform: none; white-space: nowrap; }
 
 /* Fulfillment switch in the Admin Jobs tab: two options in front of each
-   accepted job, the current one highlighted gold. */
+   accepted job, the current one highlighted. "Job fulfilled" goes green,
+   "GNF" (Job not fulfilled) goes red — the state reads at a glance. */
 .fulfill-switch { display: flex; flex-direction: column; align-items: flex-start; gap: 0.3rem; margin-top: 0.45rem; }
 .fulfill-opt {
   background: transparent; border: 1px solid var(--border); border-radius: 999px;
@@ -301,7 +328,20 @@ label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; c
   padding: 0.35rem 0.65rem; cursor: pointer; white-space: nowrap;
   font-family: inherit;
 }
-.fulfill-opt.active { background: var(--gold); border-color: var(--gold); color: #0c0906; }
+.fulfill-opt.gnf-on { background: var(--danger); border-color: var(--danger); color: #fff; }
+.fulfill-opt.fulfilled-on { background: var(--ok); border-color: var(--ok); color: #0c0906; }
+
+/* PAY switch in the Admin Jobs tab: same shape as the FULFIL switch.
+   "Paid" goes green, "Unpaid" goes gold. Auto-saves on tap. */
+.pay-switch { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 0.3rem; margin-top: 0.3rem; vertical-align: top; }
+.pay-opt {
+  background: transparent; border: 1px solid var(--border); border-radius: 999px;
+  color: var(--muted); font-size: 0.8rem; font-weight: 700;
+  padding: 0.35rem 0.65rem; cursor: pointer; white-space: nowrap;
+  font-family: inherit;
+}
+.pay-opt.paid-on { background: var(--ok); border-color: var(--ok); color: #0c0906; }
+.pay-opt.unpaid-on { background: var(--gold); border-color: var(--gold); color: #0c0906; }
 
 /* --- Driver portal job cards --- */
 .driver-pick { max-width: 420px; }
@@ -688,3 +728,168 @@ label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; c
   .drawer, .chat-fullscreen { animation: none; }
   .btn, .tab, .week-tab, .drawer-item, .thread-item, .landing-card { transition: none; }
 }
+
+/* --- Login screen (design screen 00) ---
+   EK415 branding at the top (gold EK monogram, EK415, tagline), a clean
+   panel below it, and NO note text under Sign In. Admin/Driver switch;
+   both sides show User ID + PIN. */
+.login { display: flex; flex-direction: column; gap: 1rem; width: 100%; max-width: 420px; margin: 0 auto; }
+.landing .login { margin-top: 1rem; }
+.login-hero { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; text-align: center; }
+.login-monogram {
+  width: 54px; height: 54px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(180deg, #eec95f, #c9a227);
+  color: #0c0c0e; font-weight: 800; font-size: 1.25rem; letter-spacing: 0.02em;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+}
+.login-brand { font-size: 1.2rem; font-weight: 800; letter-spacing: 0.14em; color: var(--text); }
+.login-tagline { font-size: 0.9rem; color: var(--muted); }
+.login-panel {
+  background: rgba(22, 16, 11, 0.55);
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  border: 1px solid rgba(240, 192, 64, 0.16);
+  border-radius: 16px;
+  padding: 1rem;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.login-compact .login-panel { background: transparent; border: none; box-shadow: none; padding: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.login-compact { max-width: none; }
+.role-switch {
+  display: flex; gap: 0.25rem; padding: 0.25rem;
+  background: rgba(0, 0, 0, 0.35); border: 1px solid var(--border); border-radius: 999px;
+}
+.role-switch button {
+  flex: 1; min-height: 44px; border: none; border-radius: 999px; cursor: pointer;
+  background: transparent; color: var(--muted); font-size: 1rem; font-weight: 700; font-family: inherit;
+}
+.role-switch button.active { background: var(--gold); color: #0c0906; }
+.login-grid { grid-template-columns: 1fr; }
+.pin-field { position: relative; display: flex; align-items: center; }
+.pin-field input { flex: 1; min-width: 0; padding-right: 4.5rem; }
+.pin-show {
+  position: absolute; right: 0.4rem; top: 50%; transform: translateY(-50%);
+  background: none; border: none; cursor: pointer;
+  color: var(--gold-bright); font-size: 0.85rem; font-weight: 700; font-family: inherit;
+  min-height: 36px; padding: 0 0.5rem;
+}
+.login-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.remember { display: flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; color: var(--text); cursor: pointer; }
+.remember input { width: auto; accent-color: var(--gold); }
+.link-gold { background: none; border: none; cursor: pointer; color: var(--gold-bright); font-size: 0.9rem; font-weight: 700; font-family: inherit; padding: 0.25rem 0; }
+.login-hint { margin: 0; }
+.login-submit { width: 100%; }
+
+/* --- Round Post (+) button in the bottom bar (design) ---
+   A full 48px gold circle with a dark ring, raised above the bar, with
+   the gold "Post" label beneath it. NOT half-round. The button itself is
+   transparent and lets the circle overflow — nothing else in the bar
+   moves when it appears. */
+.post-round-btn {
+  background: none !important;
+  border: none !important;
+  overflow: visible !important;
+  flex-direction: column;
+  gap: 2px;
+  height: auto !important;
+  align-self: stretch;
+}
+.post-round {
+  width: 48px; height: 48px; aspect-ratio: 1 / 1;
+  margin-top: -22px;
+  border-radius: 50%;
+  border: 3px solid #0c0c0e;
+  background: linear-gradient(180deg, #eec95f, #c9a227);
+  color: #0c0c0e;
+  font-size: 22px; font-weight: 800; line-height: 1;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+}
+.post-round-label { color: var(--gold-bright); font-size: 0.8rem; font-weight: 700; }
+.post-round-btn.active .post-round { box-shadow: 0 0 0 2px var(--gold-bright), 0 6px 18px rgba(0, 0, 0, 0.55); }
+
+/* --- Dashboard (Admin Home tab, design screen 01) --- */
+.dash { display: flex; flex-direction: column; gap: 1rem; }
+.dash-greet { font-size: 1.25rem; font-weight: 800; color: var(--gold-bright); margin: 0; }
+.dash-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.recent-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.6rem; }
+.recent-list li { display: flex; align-items: center; gap: 0.6rem; }
+.recent-ava {
+  width: 36px; height: 36px; flex-shrink: 0; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(212, 160, 23, 0.2); border: 1px solid var(--gold-soft);
+  color: var(--gold-bright); font-size: 0.8rem; font-weight: 800;
+}
+.recent-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.recent-main .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.week-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+@media (max-width: 520px) { .week-cards { grid-template-columns: 1fr; } }
+.week-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem;
+  width: 100%; text-align: left; cursor: pointer; font-family: inherit;
+  background: rgba(255, 255, 255, 0.04); border: 1px solid var(--border); border-radius: 12px;
+  color: var(--text); padding: 0.75rem 0.9rem;
+}
+.week-card:hover, .week-card:focus-visible { border-color: var(--gold-bright); outline: none; }
+.week-card-label { font-weight: 800; }
+.week-card strong { font-size: 1.2rem; }
+
+/* --- Drivers tab: expandable driver rows + panels (design screen 02) --- */
+.driver-search { width: 100%; margin-bottom: 0.75rem; }
+.driver-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.driver-list > li { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: rgba(255, 255, 255, 0.03); }
+.driver-list > li.open { border-color: var(--gold-soft); }
+.driver-head {
+  display: flex; align-items: center; gap: 0.6rem; width: 100%;
+  background: none; border: none; cursor: pointer; text-align: left;
+  color: var(--text); font-family: inherit; padding: 0.75rem 0.9rem;
+}
+.driver-ava {
+  width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(212, 160, 23, 0.2); border: 1px solid var(--gold-soft);
+  color: var(--gold-bright); font-size: 0.85rem; font-weight: 800;
+}
+.driver-head-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.driver-head-main .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.driver-chev { color: var(--gold-bright); font-size: 0.9rem; }
+
+/* Driver panel: name + login strip + jobs covered + Weekly/Daily sections. */
+.driver-panel { display: flex; flex-direction: column; gap: 0.75rem; padding: 0.25rem 0.9rem 0.9rem; border-top: 1px solid var(--border); }
+.driver-panel-head { display: flex; flex-direction: column; gap: 0.1rem; padding-top: 0.75rem; }
+.driver-covered { margin: 0; }
+.login-strip {
+  border: 1px solid var(--gold-soft);
+  border-radius: 12px;
+  padding: 0.75rem;
+  background: rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.login-strip-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.login-strip-head > span { font-size: 0.75rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold-bright); }
+.login-strip label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.9rem; color: var(--muted); }
+.login-strip input[readonly] { background: rgba(255, 255, 255, 0.03); color: var(--text); }
+.login-strip .saved-flash { color: var(--ok); font-size: 0.85rem; font-weight: 700; white-space: nowrap; }
+.driver-job-sections { display: flex; flex-direction: column; gap: 1rem; }
+.driver-job-section h4 { margin: 0 0 0.5rem; font-size: 0.95rem; color: var(--gold-bright); }
+.driver-job-group { margin-bottom: 0.75rem; }
+.driver-job-group-head {
+  display: flex; justify-content: space-between; gap: 0.5rem;
+  font-size: 0.85rem; color: var(--muted);
+  border-bottom: 1px solid var(--border); padding-bottom: 0.25rem; margin-bottom: 0.35rem;
+}
+.driver-job-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.driver-job-rows li {
+  display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;
+  padding: 0.45rem 0.6rem; border: 1px solid var(--border); border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.driver-job-time { font-size: 0.85rem; color: var(--muted); min-width: 3.4rem; }
+.driver-job-route { flex: 1; min-width: 8rem; overflow-wrap: anywhere; }
+.driver-job-badges { display: flex; gap: 0.3rem; flex-wrap: wrap; }

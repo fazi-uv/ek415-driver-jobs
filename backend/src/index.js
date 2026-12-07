@@ -79,10 +79,30 @@ async function weekList(db) {
 // The boundary: driverOut NEVER includes the PIN unless includePin is true,
 // and includePin is only ever true for requests carrying a valid X-Admin-PIN.
 // Open reads (driver board, login responses) never see a PIN.
+// The User ID (username) is NOT secret — it is a public identifier like the
+// name, allotted by Faraz — so driverOut always includes it.
 function driverOut(row, includePin = false) {
-  const out = { id: row.id, name: row.name, phone: row.phone, vehicle: row.vehicle, notes: row.notes, createdAt: row.created_at };
+  const out = { id: row.id, name: row.name, username: row.username || null, phone: row.phone, vehicle: row.vehicle, notes: row.notes, createdAt: row.created_at };
   if (includePin) out.pin = row.pin || null;
   return out;
+}
+
+// Driver User ID rules: 3–40 chars, letters/digits/space/dot/underscore/
+// hyphen, must start with a letter or digit. Typed by Faraz himself —
+// never auto-generated. Returns an error string, or null when valid.
+function usernameError(value) {
+  if (typeof value !== 'string') return 'User ID must be text';
+  const u = value.trim();
+  if (u.length < 3) return 'User ID must be at least 3 characters';
+  if (u.length > 40) return 'User ID must be at most 40 characters';
+  if (!/^[A-Za-z0-9][A-Za-z0-9._ -]*$/.test(u)) return 'User ID may only use letters, numbers, spaces, dots, dashes and underscores';
+  return null;
+}
+
+// Case-insensitive User ID lookup (the UNIQUE index is exact-value only).
+async function findByUsername(db, username) {
+  const { results } = await db.prepare('SELECT * FROM drivers').all();
+  return results.find((r) => r.username && r.username.trim().toLowerCase() === username.trim().toLowerCase()) || null;
 }
 
 function jobOut(row) {
@@ -170,29 +190,46 @@ async function route(request, env, url) {
       const body = await readBody(request);
       if (!body || typeof body.name !== 'string' || !body.name.trim()) return err('Driver name is required');
       const pin = typeof body.pin === 'string' && body.pin.trim() ? body.pin.trim() : null;
+      // User ID: typed by Faraz in Add Driver. Optional at creation — a
+      // driver without one logs in with name + PIN until Faraz sets it.
+      let username = null;
+      if (typeof body.username === 'string' && body.username.trim()) {
+        const bad = usernameError(body.username);
+        if (bad) return err(bad);
+        username = body.username.trim();
+        if (await findByUsername(db, username)) return err('That User ID is already used by another driver', 409);
+      }
       const id = crypto.randomUUID();
       await db.prepare(
-        'INSERT INTO drivers (id, name, phone, vehicle, notes, created_at, pin) VALUES (?, ?, ?, ?, ?, ?, ?)'
-      ).bind(id, body.name.trim(), String(body.phone || ''), String(body.vehicle || ''), String(body.notes || ''), now(), pin).run();
+        'INSERT INTO drivers (id, name, username, phone, vehicle, notes, created_at, pin) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      ).bind(id, body.name.trim(), username, String(body.phone || ''), String(body.vehicle || ''), String(body.notes || ''), now(), pin).run();
       const row = await db.prepare('SELECT * FROM drivers WHERE id = ?').bind(id).first();
       return json({ driver: driverOut(row, true) }, 201);
     }
   }
 
-  // ---- Driver login (name + personal PIN) ---------------------------------
-  // Open endpoint, no admin PIN. Faraz sets each driver's PIN in the Admin
-  // Drivers tab and gives it to that driver personally. A driver with no PIN
+  // ---- Driver login (User ID + personal PIN) ------------------------------
+  // Open endpoint, no admin PIN. Faraz sets each driver's User ID and PIN
+  // in the Admin Drivers tab and gives them to that driver personally.
+  // The driver signs in with the User ID Faraz allotted; a driver with no
+  // User ID set yet can still sign in with their NAME + PIN, so nobody is
+  // locked out while Faraz rolls the User IDs out. A driver with no PIN
   // set yet cannot log in — they are told to ask Faraz for their login PIN.
   if (seg[1] === 'drivers' && seg.length === 3 && seg[2] === 'login' && method === 'POST') {
     const body = await readBody(request);
     if (!body) return err('Invalid JSON body');
-    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    const ident = typeof body.username === 'string' ? body.username.trim()
+      : typeof body.userId === 'string' ? body.userId.trim()
+      : typeof body.name === 'string' ? body.name.trim() : '';
     const pin = typeof body.pin === 'string' ? body.pin.trim() : '';
-    if (!name) return err('Name is required');
+    if (!ident) return err('User ID is required');
     if (!pin) return err('PIN is required');
     const { results } = await db.prepare('SELECT * FROM drivers').all();
-    const driver = results.find((r) => r.name.trim().toLowerCase() === name.toLowerCase());
-    if (!driver) return err('No driver with that name — ask Faraz to add you', 401);
+    // Try the User ID first; fall back to the name, so drivers without a
+    // User ID yet can still sign in with their name + PIN.
+    let driver = results.find((r) => r.username && r.username.trim().toLowerCase() === ident.toLowerCase());
+    if (!driver) driver = results.find((r) => r.name.trim().toLowerCase() === ident.toLowerCase());
+    if (!driver) return err('No driver with that User ID — ask Faraz to check your User ID', 401);
     if (!driver.pin) return err('No login PIN set for this driver yet — ask Faraz for your login PIN', 401);
     if (driver.pin !== pin) return err('Wrong PIN — check the PIN Faraz gave you', 401);
     return json({ driver: driverOut(driver) });
@@ -214,9 +251,24 @@ async function route(request, env, url) {
       const nextPin = body.pin === undefined
         ? row.pin
         : (typeof body.pin === 'string' && body.pin.trim() ? body.pin.trim() : null);
+      // User ID: absent = keep; empty string = clear it (driver falls back
+      // to name + PIN login); otherwise validate and check no other driver
+      // already uses it (case-insensitive).
+      let nextUsername = row.username || null;
+      if (body.username !== undefined) {
+        if (typeof body.username === 'string' && body.username.trim()) {
+          const bad = usernameError(body.username);
+          if (bad) return err(bad);
+          const clash = await findByUsername(db, body.username.trim());
+          if (clash && clash.id !== id) return err('That User ID is already used by another driver', 409);
+          nextUsername = body.username.trim();
+        } else if (typeof body.username === 'string') {
+          nextUsername = null;
+        }
+      }
       await db.prepare(
-        'UPDATE drivers SET name = ?, phone = ?, vehicle = ?, notes = ?, pin = ? WHERE id = ?'
-      ).bind(name,
+        'UPDATE drivers SET name = ?, username = ?, phone = ?, vehicle = ?, notes = ?, pin = ? WHERE id = ?'
+      ).bind(name, nextUsername,
         typeof body.phone === 'string' ? body.phone : row.phone,
         typeof body.vehicle === 'string' ? body.vehicle : row.vehicle,
         typeof body.notes === 'string' ? body.notes : row.notes, nextPin, id).run();

@@ -7,6 +7,15 @@
 CREATE TABLE IF NOT EXISTS drivers (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
+  username TEXT,                  -- driver User ID, allotted by Faraz in
+                                  -- Admin → Drivers (typed by him, never
+                                  -- auto-generated; NULL = not set yet).
+                                  -- Drivers without a User ID keep logging
+                                  -- in with their name + PIN, so nobody is
+                                  -- locked out. A User ID is not secret
+                                  -- (like the name), but the PIN is:
+                                  -- NEVER returned in open reads — only to
+                                  -- a verified admin request.
   phone TEXT NOT NULL DEFAULT '',
   vehicle TEXT NOT NULL DEFAULT '',
   notes TEXT NOT NULL DEFAULT '',
@@ -17,6 +26,11 @@ CREATE TABLE IF NOT EXISTS drivers (
                                   -- reads — only to a verified admin request.
   created_at TEXT NOT NULL
 );
+-- One driver per User ID. SQLite UNIQUE allows many NULLs, so drivers
+-- without a User ID are unaffected. Uniqueness is enforced
+-- case-insensitively in the Worker (lower(username)) — the index covers
+-- the exact value; the Worker checks the lowercased value before insert.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_drivers_username ON drivers (username);
 
 CREATE TABLE IF NOT EXISTS jobs (
   id TEXT PRIMARY KEY,

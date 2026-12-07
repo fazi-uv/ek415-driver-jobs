@@ -13,31 +13,43 @@ Dates are `YYYY-MM-DD`. Weeks start on **Monday**; `weekStart` is that Monday.
   Without it the Worker returns `401`. If `ADMIN_PIN` is not set at all,
   admin writes fail closed (`503`, "admin PIN not configured").
 - **Driver accept** (`POST /api/jobs/:id/accept`) needs no admin PIN — the
-  driver proves who they are by logging in on the Drivers tab (name + their
-  personal PIN). The body carries `{ driverId }` of the accepting driver.
+  driver proves who they are by logging in on the Drivers tab (User ID +
+  their personal PIN). The body carries `{ driverId }` of the accepting driver.
 - **Driver login** (`POST /api/drivers/login`) is open — no admin PIN. A
-  driver logs in with their **name + personal PIN**. Faraz sets a different
-  PIN for every driver in the Admin Drivers tab (a PIN box sits in front of
-  every driver row, showing the current PIN and a Set button) and gives each
-  driver their name + PIN personally. A driver with no PIN set yet cannot
-  log in — the API answers `401` "ask Faraz for your login PIN". Wrong PIN
-  is `401`; unknown name is `401`. There is no self-registration and no OTP:
-  driver creation stays admin-only.
+  driver logs in with their **User ID + personal PIN**. The User ID is the
+  one Faraz allotted that driver in the Admin Drivers tab (typed by him,
+  never auto-generated); a driver with no User ID set yet can still log in
+  with their **name + PIN** (the server falls back to the name), so nobody
+  is locked out while Faraz rolls the User IDs out. Faraz sets a different
+  PIN for every driver in the Admin Drivers tab — tap a driver to open
+  their panel: the login strip at the top shows the allotted User ID (✎ Edit)
+  and the PIN pre-filled below it; editing either updates automatically
+  (auto-save, no Save button) — and gives each driver their User ID + PIN
+  personally. A driver with no PIN set yet cannot log in — the API answers
+  `401` "ask Faraz for your login PIN". Wrong PIN is `401`; unknown User ID
+  is `401`. There is no self-registration and no OTP: driver creation stays
+  admin-only. The admin signs in with User ID **"fraz admin"** + the admin
+  PIN (validated by a `GET /api/drivers` with `X-Admin-PIN`).
 - **Driver PINs** are stored in plain text in D1 (column `drivers.pin`) so
   Faraz can see each PIN in the Admin panel and hand it to that driver.
   They only let a driver accept jobs — they cannot change pay or anything
   else. The PIN **never appears in an open read**: `GET /api/drivers`
   includes `pin` only when the request carries a valid `X-Admin-PIN`;
   the login response never includes it; create/update responses include it
-  because those are admin-only calls.
+  because those are admin-only calls. The **User ID is not secret** (like
+  the name) — `drivers.username` appears in every driver read, open or
+  admin; only the PIN is protected.
 - The frontend keeps the admin PIN only in `sessionStorage`, never in code.
-  The driver login is kept in `localStorage` so a driver stays logged in on
-  their own phone. The login PIN itself is never stored in the browser.
+  The driver login is kept in `localStorage` when "Remember me" is on
+  (sessionStorage when it is off) so a driver stays logged in on their own
+  phone. The login PIN itself is never stored in the browser.
 
 ## Types
 ```ts
-type Driver = { id: string; name: string; phone: string; vehicle: string; notes: string; createdAt: string; pin?: string | null };
-// `pin` appears ONLY in admin responses (GET /api/drivers with a valid
+type Driver = { id: string; name: string; username: string | null; phone: string; vehicle: string; notes: string; createdAt: string; pin?: string | null };
+// `username` is the driver User ID Faraz allotted (NULL = not set yet —
+// the driver then logs in with their name + PIN). It is public, like the
+// name. `pin` appears ONLY in admin responses (GET /api/drivers with a valid
 // X-Admin-PIN, and the admin create/update responses). Open reads never
 // include it. `pin: null` = no PIN set yet, the driver cannot log in.
 type ChatMessage = { id: string; driverId: string; senderRole: "driver" | "admin"; body: string; createdAt: string; isRead: boolean };
@@ -72,9 +84,9 @@ type Week = { weekStart: string; weekEnd: string; label: string; jobCount: numbe
 |---|---|---|---|
 | GET | `/api/health` | — | `{ ok: true, db: "d1", time }` |
 | GET | `/api/drivers` | — | `{ drivers: Driver[] }` (creation order) |
-| POST | `/api/drivers` | PIN | `{ name, phone?, vehicle?, notes?, pin? }` → `201 { driver }`. `name` required. `pin` (optional) sets the driver's personal login PIN. |
-| POST | `/api/drivers/login` | — | Driver login: `{ name, pin }` → `{ driver }`. Name is matched trimmed, case-insensitive. `401` if the name is unknown, the PIN is wrong, or no PIN is set yet ("ask Faraz for your login PIN"). |
-| PUT | `/api/drivers/:id` | PIN | `{ name?, phone?, vehicle?, notes?, pin? }` → `{ driver }`. `pin`: absent = keep the current PIN; non-empty string = set/change it; empty string = clear it. |
+| POST | `/api/drivers` | PIN | `{ name, username?, phone?, vehicle?, notes?, pin? }` → `201 { driver }`. `name` required. `username` (optional) is the User ID Faraz allots — 3–40 chars, letters/digits/spaces/dots/dashes/underscores, unique case-insensitively (`409` if taken). `pin` (optional) sets the driver's personal login PIN. |
+| POST | `/api/drivers/login` | — | Driver login: `{ username, pin }` → `{ driver }`. `username` takes the User ID Faraz allotted, or the driver's name (fallback for drivers with no User ID yet). Matched trimmed, case-insensitive. `401` if the User ID/name is unknown, the PIN is wrong, or no PIN is set yet ("ask Faraz for your login PIN"). |
+| PUT | `/api/drivers/:id` | PIN | `{ name?, username?, phone?, vehicle?, notes?, pin? }` → `{ driver }`. `username`: absent = keep; empty string = clear it (driver falls back to name + PIN login); otherwise validated and checked for duplicates (`409`). `pin`: absent = keep the current PIN; non-empty string = set/change it; empty string = clear it. |
 | DELETE | `/api/drivers/:id` | PIN | `400` if the driver still has jobs; else `{ ok: true }` |
 | GET | `/api/jobs?week=&status=&driverId=` | — | `{ jobs: Job[] }` sorted by date, then created order. `week` = weekStart. `status` = `posted` \| `accepted`. `posted` = the open board (all unassigned jobs). |
 | POST | `/api/jobs` | PIN | `{ driverId?, date, time?, pickup?, dropoff?, suburb, details?, pay, status?, source?, clientKey? }` → `201 { job }`. `driverId` is optional — absent/null = unassigned open-board job. `suburb` + `pay` required, `pay >= 0`. `time` is `"HH:MM"` when set. An `accepted` job MUST have a driver (`400` otherwise). Default `status` is `"posted"` (Admin post). Estimate manual-add sends `status: "accepted", source: "manual"` (a manual entry is already-done work). `weekStart` is derived from `date`. `clientKey` is the idempotency key (a UUID the frontend generates per form submission): a second POST with the same key returns the existing job with `200` instead of inserting again, so a network retry can never double-post a job. |
@@ -82,7 +94,7 @@ type Week = { weekStart: string; weekEnd: string; label: string; jobCount: numbe
 | DELETE | `/api/jobs/:id` | PIN | `{ ok: true }` (UI asks "delete?" first) |
 | POST | `/api/jobs/:id/accept` | — | `{ driverId }` (required, must be an existing driver) → `posted` becomes `accepted` under that driver's name (sets `driver_id`, `acceptedAt`). `400` if `driverId` is missing/unknown, `409` if already accepted. → `{ job }` |
 | POST | `/api/jobs/:id/payment` | PIN | `{ paymentStatus: "owed" \| "paid" }` → `{ job }` |
-| POST | `/api/jobs/:id/fulfill` | PIN | `{ fulfilled: true \| false }` → `{ job }`. Marks an ACCEPTED job fulfilled / not fulfilled (admin only). `400` if the job is still `posted` (only accepted jobs can be marked). Fulfillment is a done/not-done marker only — it never changes pay, owed/paid, or estimate totals. The driver's My Jobs view shows a "Fulfilled" badge or a persistent "Job not fulfilled" badge on every accepted job. |
+| POST | `/api/jobs/:id/fulfill` | PIN | `{ fulfilled: true \| false }` → `{ job }`. Marks an ACCEPTED job fulfilled / not fulfilled (admin only). `400` if the job is still `posted` (only accepted jobs can be marked). Fulfillment is a done/not-done marker only — it never changes pay, owed/paid, or estimate totals. The driver's My Jobs view shows a "Fulfilled" badge or a short "GNF" badge (GNF = Job not fulfilled) on every accepted job. |
 | POST | `/api/drivers/:id/settle` | PIN | Marks all that driver's `accepted` + `owed` jobs `paid` (sets `settledAt`). → `{ driverId, settledCount, settledTotal }` |
 | GET | `/api/weeks` | — | `{ weeks: Week[] }` chronological. Weeks come from jobs in the DB. |
 | GET | `/api/estimate?week=` | — | `{ weekStart, weekEnd, label, grandTotal, jobCount, dailyTotals: [{ date, jobs, total }], drivers: [{ driverId, name, suburb, jobs: Job[], total, owed, paid }] }`. Only `accepted` jobs. Drivers sorted by `total` desc. `suburb` = the driver's most recent job suburb (may be empty). `week` optional — defaults to the latest week. The Estimate view is embedded in the Admin panel (Estimate tab) — there is NO standalone `/estimate` route. |
@@ -138,23 +150,41 @@ type Week = { weekStart: string; weekEnd: string; label: string; jobCount: numbe
    never double-post.
 7. Fulfillment: every ACCEPTED job has a fulfillment status, default "Not
    fulfilled". In the Admin Jobs tab each accepted job shows two options
-   next to the driver who accepted it — "Job not fulfilled" and "Job
-   fulfilled" — and the admin taps one to set it (the current one is
-   highlighted). The driver sees it too: in My Jobs every accepted job
-   carries a persistent "Job not fulfilled" badge until the admin marks it,
-   then it switches to "Fulfilled" — the silent refresh carries the change
-   to the driver's screen without reloading. Fulfillment never changes pay,
-   owed/paid, or estimate totals.
+   next to the driver who accepted it — "GNF" (short for "Job not fulfilled",
+   the full wording would overflow the cell on a phone) and "Job fulfilled"
+   — and the admin taps one to set it (the current one is highlighted; the
+   screen's legend spells out "GNF = Job not fulfilled"). The driver sees
+   it too: in My Jobs every accepted job carries a "GNF" badge until the
+   admin marks it, then it switches to "Fulfilled" — the silent refresh
+   carries the change to the driver's screen without reloading. Fulfillment
+   never changes pay, owed/paid, or estimate totals. The same Jobs tab has
+   a PAY switch per accepted job (Paid / Unpaid, auto-save on tap) — the
+   driver sees the same state in My Jobs.
 
 ## Frontend notes
 - `VITE_API_URL` is the only backend setting. No Google Maps anywhere.
 - Suburb field uses `GET /api/suburbs?q=` suggestions; typing free text is
-  still allowed (a suburb need not come from the suggestion list).
+  still allowed (a suburb need not come from the suggestion list). Pickup
+  and Drop-off use the same suggestions and fill with the full address
+  line when tapped.
+- Login screen (design screen 00) is the landing page: EK415 branding, an
+  Admin/Driver switch, User ID + PIN on both sides. Admin User ID is
+  "fraz admin"; a driver signs in with the User ID Faraz allotted (or
+  their name until one is set). Show/Hide reveals the PIN actually typed.
+  No note text under Sign In.
+- The Admin panel opens on a Dashboard (Home) tab: Today / This Week /
+  This Month / Still Owed, quick Post a Job / Add Driver buttons, recent
+  jobs, and week cards that jump to Jobs. The mobile bottom bar is Home ·
+  Drivers · Post (a round gold + button, raised in the centre) · Jobs ·
+  Chat.
+- Stable shell: the page itself never scrolls — the app is exactly one
+  viewport tall (`100svh`) and only `<main>` scrolls internally, so front
+  panels never move, shake or shift when the content inside them scrolls.
 - Money is displayed as `$65`, `$3,305` — never with cents for whole dollars.
 - The `$0` job (Tahir, Kingsgrove) is real and must render as `$0`, not hidden.
 - The Admin post form has no driver field — just date, time, pickup,
   drop-off, suburb, pay and "Additional note". The Admin panel is tabbed
-  (Post Job · Drivers · Jobs · Estimate · Messages) and the Estimate view
+  (Home · Post Job · Drivers · Jobs · Estimate · Messages) and the Estimate view
   is embedded there; there is no standalone `/estimate` route (an old link
   redirects to `/admin`).
 - Every job list shows who accepted it ("Accepted by <name>") or

@@ -181,13 +181,54 @@ r = await call('POST', '/api/drivers', { name: 'Test Driver', phone: '0400 111 2
 check('create driver with PIN -> 201', [r.status, r.data.driver.pin], [201, '2468']);
 const testDriverId = r.data.driver.id;
 
-// Open drivers list must NOT include PINs.
+// Open drivers list must NOT include PINs (but User IDs are public, like names).
 r = await call('GET', '/api/drivers');
 check('open drivers list has no PINs', r.data.drivers.every((d) => d.pin === undefined), true);
 check('drivers 17 with test driver', r.data.drivers.length, 17);
+check('open list shows test driver username', r.data.drivers.find((d) => d.id === testDriverId).username, null);
 // Admin drivers list DOES include PINs.
 r = await call('GET', '/api/drivers', undefined, { 'X-Admin-PIN': 'test-pin-123' });
 check('admin drivers list includes PIN', r.data.drivers.find((d) => d.id === testDriverId).pin, '2468');
+
+// Driver User ID (username) — allotted by Faraz, typed by him, never
+// auto-generated. Create with one, duplicate (case-insensitive) rejected,
+// bad values rejected, login by User ID works, name login still works.
+r = await call('POST', '/api/drivers', { name: 'Second Driver', phone: '', username: 'second.driver', pin: '5555' }, { 'X-Admin-PIN': 'test-pin-123' });
+check('create driver with User ID -> 201', [r.status, r.data.driver.username], [201, 'second.driver']);
+const secondDriverId = r.data.driver.id;
+r = await call('POST', '/api/drivers', { name: 'Third Driver', username: 'SECOND.driver', pin: '5555' }, { 'X-Admin-PIN': 'test-pin-123' });
+check('duplicate User ID (case-insensitive) -> 409', r.status, 409);
+r = await call('POST', '/api/drivers', { name: 'Fourth Driver', username: 'ab', pin: '5555' }, { 'X-Admin-PIN': 'test-pin-123' });
+check('too-short User ID -> 400', r.status, 400);
+r = await call('POST', '/api/drivers', { name: 'Fourth Driver', username: 'bad!user', pin: '5555' }, { 'X-Admin-PIN': 'test-pin-123' });
+check('bad chars in User ID -> 400', r.status, 400);
+r = await call('POST', '/api/drivers/login', { username: 'second.driver', pin: '5555' });
+check('login by User ID -> 200', [r.status, r.data.driver.name], [200, 'Second Driver']);
+check('login response carries username, no PIN', [r.data.driver.username, r.data.driver.pin], ['second.driver', undefined]);
+r = await call('POST', '/api/drivers/login', { username: 'SECOND.DRIVER', pin: '5555' });
+check('login User ID case-insensitive', r.status, 200);
+r = await call('POST', '/api/drivers/login', { name: 'Second Driver', pin: '5555' });
+check('login by name still works (fallback)', r.status, 200);
+r = await call('POST', '/api/drivers/login', { username: 'second.driver', pin: '0000' });
+check('login User ID wrong PIN -> 401', r.status, 401);
+r = await call('PUT', `/api/drivers/${secondDriverId}`, { username: 'second.renamed' }, { 'X-Admin-PIN': 'test-pin-123' });
+check('change User ID -> 200', [r.status, r.data.driver.username], [200, 'second.renamed']);
+r = await call('POST', '/api/drivers/login', { username: 'second.driver', pin: '5555' });
+check('login old User ID after rename -> 401', r.status, 401);
+r = await call('POST', '/api/drivers/login', { username: 'second.renamed', pin: '5555' });
+check('login new User ID after rename -> 200', r.status, 200);
+r = await call('PUT', `/api/drivers/${secondDriverId}`, { username: '' }, { 'X-Admin-PIN': 'test-pin-123' });
+check('clear User ID -> null', r.data.driver.username, null);
+r = await call('POST', '/api/drivers/login', { name: 'Second Driver', pin: '5555' });
+check('login by name after User ID cleared', r.status, 200);
+r = await call('DELETE', `/api/drivers/${secondDriverId}`, undefined, { 'X-Admin-PIN': 'test-pin-123' });
+check('delete second driver', [r.status, r.data.ok], [200, true]);
+
+// User ID set on the first test driver (PUT, no name change).
+r = await call('PUT', `/api/drivers/${testDriverId}`, { username: 'test.driver' }, { 'X-Admin-PIN': 'test-pin-123' });
+check('set User ID on existing driver', r.data.driver.username, 'test.driver');
+r = await call('POST', '/api/drivers/login', { username: 'test.driver', pin: '2468' });
+check('login by User ID on existing driver', r.status, 200);
 
 // Login: correct PIN works, wrong PIN / unknown name / no PIN fail.
 r = await call('POST', '/api/drivers/login', { name: 'Test Driver', pin: '2468' });

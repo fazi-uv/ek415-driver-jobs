@@ -41,27 +41,30 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
    seed week and never changes; verify the totals the API itself reports
    and cross-check endpoints — do NOT hardcode the all-time totals, Faraz
    posts test jobs. Live DB at the Dec 7 deploy: 47 jobs total.)
-3. Open the Pages site → `/` shows the clean landing (Admin / Driver only).
-   The live JS bundle filename must be NEW (different from the previous
-   deploy) and contain the new markers — otherwise the Pages deployment
-   did not pick up the push (see "Pages auto-deploy does NOT fire" below).
-4. `/admin`: PIN gate appears; wrong PIN is rejected; the panel has five tabs
-   (Post Job · Drivers · Jobs · Estimate · Messages) and the Estimate tab embeds the
+3. Open the Pages site → `/` shows the login screen (EK415 branding,
+   Admin/Driver switch, User ID + PIN on both sides — Admin User ID is
+   "fraz admin"). The live JS bundle filename must be NEW (different from
+   the previous deploy) and contain the new markers — otherwise the Pages
+   deployment did not pick up the push (see "Pages auto-deploy does NOT fire" below).
+4. `/admin`: the login screen appears (Admin side, User ID "fraz admin" +
+   PIN); wrong PIN is rejected; the panel has six tabs (Home · Post Job ·
+   Drivers · Jobs · Estimate · Messages) and the Estimate tab embeds the
    full pay summary. With the PIN, posting a test job (date + time, pickup,
    drop-off, suburb, pay, note — no driver) works, the Jobs view switches
    to the new job's week at once, and the job appears on
    the open board in `/driver` as "Not accepted yet".
-5. `/driver`: login with name + the personal PIN Faraz set for that driver
-   (Admin → Drivers tab), then Accept the test job → it leaves the board and
-   appears in Admin → Estimate under that driver, and in Admin → Jobs as
-   "Accepted by <name>" with its pay and time. The driver's My Jobs shows
-   the job with a "Job not fulfilled" badge. Then delete the test job
-   from Admin.
+5. `/driver`: login with the User ID Faraz set for that driver (Admin →
+   Drivers tab) + the personal PIN, then Accept the test job → it leaves
+   the board and appears in Admin → Estimate under that driver, and in
+   Admin → Jobs as "Accepted by <name>" with its pay and time. The driver's
+   My Jobs shows the job with a "GNF" badge (GNF = Job not fulfilled).
+   Then delete the test job from Admin.
 6. Fulfillment: in Admin → Jobs, the accepted test job shows the two
-   options "Job not fulfilled" / "Job fulfilled" next to the driver — tap
-   "Job fulfilled" → the driver's My Jobs badge flips to "Fulfilled"
-   within ~15s without reloading; tap "Job not fulfilled" → it flips back.
-   Totals do not change.
+   options "GNF" / "Job fulfilled" next to the driver — tap "Job fulfilled"
+   → the driver's My Jobs badge flips to "Fulfilled" within ~15s without
+   reloading; tap "GNF" → it flips back. Totals do not change. The same
+   Jobs tab has a PAY switch per accepted job (Paid / Unpaid) — tap Paid →
+   the driver's My Jobs shows "Paid".
 7. Silent refresh: leave both views open — jobs, weeks, estimate and
    messages update within ~15s with no loading flash, flicker or scroll
    jump. A new driver message still shows a badge and plays the "tun".
@@ -69,7 +72,7 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
    Admin option anywhere — only the profile icon (top corner). Tap it →
    the side menu opens (name, My Jobs, Contact Us, Log out). Log out
    returns to the driver login screen. On `/admin` the same icon opens a
-   menu with Lock / Log out → back to the PIN gate.
+   menu with Lock / Log out → back to the login screen.
 9. Chat: in `/driver` (logged in) tap Contact Us → the chat opens FULL
    SCREEN above the bottom menu bar, with a Back button. Send a test
    message → in `/admin` → Messages the driver shows a notification badge;
@@ -110,6 +113,16 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
   fulfilled INTEGER NOT NULL DEFAULT 0` — admin-controlled done/not-done
   marker on accepted jobs; 0 = "Job not fulfilled"). Also in
   `backend/schema.sql`. See API.md.
+- `drivers.username` added 7 Dec 2026 (`ALTER TABLE drivers ADD COLUMN
+  username TEXT` + `CREATE UNIQUE INDEX idx_drivers_username ON drivers
+  (username)` — the driver User ID Faraz allots, typed by him, never
+  auto-generated; NULL = not set yet, the driver then logs in with name +
+  PIN. SQLite UNIQUE allows many NULLs, so the 16 existing drivers are
+  unaffected; case-insensitive uniqueness is enforced in the Worker).
+  Also in `backend/schema.sql`. Apply on the live DB with the same
+  `wrangler d1 execute ... --remote` route (or the D1 query API) — the
+  Worker deploy below does NOT run migrations. Do NOT re-run it after
+  it is applied.
 - Do NOT re-run any of these migrations on the live DB — all are already
   applied (verified: still 16 drivers, 47 jobs after the Dec 7 step —
   46 seed + Faraz's own test job).
@@ -130,17 +143,21 @@ script / previous run notes) or the dashboard's "Create deployment".
 Always verify the live bundle filename changed before telling Faraz it
 is live.
 
-## Driver login PINs (Faraz sets them — no deploy step)
-Each driver logs in with their name + a personal PIN. Faraz sets it in the
-Admin panel, Drivers tab: every driver row has a PIN box in front of it
-showing the current PIN, with an input + Set PIN button (Clear removes it).
-A PIN can also be set when adding a driver. Faraz then gives each driver
-their name + PIN personally — the system sends no SMS or email. A driver
-with no PIN set sees "ask Faraz for your login PIN" when they try to log in.
-PINs are stored in plain text in D1 (`drivers.pin`) so Faraz can see them;
-they are only ever returned to a request carrying a valid admin PIN, and
-open reads never include them. Do NOT invent PINs for the 16 seed drivers —
-Faraz sets each one himself.
+## Driver logins — User ID + PIN (Faraz sets them — no deploy step)
+Each driver logs in with their **User ID + personal PIN**. Faraz sets both
+in the Admin panel, Drivers tab: tap a driver to open their panel — the
+login strip at the top shows the allotted User ID (✎ Edit) and the PIN
+pre-filled below it; editing either updates automatically (auto-save, no
+Save button). A User ID and PIN can also be set when adding a driver. Faraz
+then gives each driver their User ID + PIN personally — the system sends no
+SMS or email. A driver with no User ID set yet can still log in with their
+name + PIN. A driver with no PIN set sees "ask Faraz for your login PIN"
+when they try to log in. PINs are stored in plain text in D1
+(`drivers.pin`) so Faraz can see them; they are only ever returned to a
+request carrying a valid admin PIN, and open reads never include them. The
+User ID (`drivers.username`) is public, like the name. Do NOT invent User
+IDs or PINs for the 16 seed drivers — Faraz sets each one himself. The
+admin signs in with User ID **"fraz admin"** + the admin PIN.
 
 ## Adding Week Two (Mon 7 – Sun 13 Dec 2026)
 When Faraz sends the next week's PDF/jobs: add the jobs the same way as the

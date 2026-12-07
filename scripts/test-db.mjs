@@ -58,7 +58,17 @@ check('per-driver totals', perDriverMap, {
   'Imran Ch': [1, 80], Saad: [1, 65], 'Usama EK': [1, 65], Vlad: [1, 65],
 });
 
-// The $0 job must exist and count as a job
+// Driver User ID (username) — allotted by Faraz, never auto-generated.
+const cols = db.prepare('PRAGMA table_info(drivers)').all().map((c) => c.name);
+check('drivers has username column', cols.includes('username'), true);
+const idxs = db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'drivers'").all().map((r) => r.name);
+check('username unique index exists', idxs.includes('idx_drivers_username'), true);
+const seedUsernames = db.prepare('SELECT COUNT(*) AS n FROM drivers WHERE username IS NOT NULL').get();
+check('seed drivers have no User ID yet', seedUsernames.n, 0);
+db.prepare("INSERT INTO drivers (id, name, username, phone, vehicle, notes, created_at, pin) VALUES ('u1', 'U One', 'u.one', '', '', '', '2026-12-07T00:00:00Z', '1111')").run();
+const dup = (() => { try { db.prepare("INSERT INTO drivers (id, name, username, phone, vehicle, notes, created_at, pin) VALUES ('u2', 'U Two', 'u.one', '', '', '', '2026-12-07T00:00:00Z', '2222')").run(); return 'inserted'; } catch { return 'rejected'; } })();
+check('duplicate exact User ID rejected by index', dup, 'rejected');
+db.prepare("DELETE FROM drivers WHERE id IN ('u1')").run();
 const zero = db.prepare(`SELECT COUNT(*) AS n FROM jobs WHERE pay_cents = 0`).get();
 check('$0 jobs (Tahir Kingsgrove)', zero.n, 1);
 
