@@ -1,6 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { fmtMoney, fmtDay, fmtTime12, fmtDate, todayISO } from '../lib.js'
+import { isIOS, buildStandaloneHtml, shareOrDownloadFile, safeFilename } from '../printDoc.js'
 
 // Print-friendly All Jobs weekly report (Faraz, 7 Dec 2026). Rendered
 // through a portal into document.body — outside the app shell — so the
@@ -33,8 +34,18 @@ import { fmtMoney, fmtDay, fmtTime12, fmtDate, todayISO } from '../lib.js'
 //   issued
 // }
 export default function AllJobsPrint({ report, onDone }) {
+  // iPhone (Faraz, 8 Dec 2026): iOS Safari ignores window.print() — it
+  // does nothing and 'afterprint' never fires, so the Print button looked
+  // dead. On iOS show the report on screen instead, with Download /
+  // Share so Faraz can Save to Files and Share → Print from there.
+  const [preview, setPreview] = useState(false)
+  const bodyRef = useRef(null)
   useEffect(() => {
     if (!report) return undefined
+    if (isIOS()) {
+      setPreview(true)
+      return undefined
+    }
     const t = setTimeout(() => window.print(), 150)
     const done = () => onDone()
     window.addEventListener('afterprint', done)
@@ -44,10 +55,48 @@ export default function AllJobsPrint({ report, onDone }) {
     }
   }, [report, onDone])
 
+  // Lock the page behind the on-screen preview while it is open.
+  useEffect(() => {
+    if (!preview) return undefined
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = prev
+    }
+  }, [preview])
+
   if (!report) return null
 
+  const download = async () => {
+    if (!bodyRef.current) return
+    const html = buildStandaloneHtml(
+      `EK415 All Jobs — ${report.weekLabel}`,
+      bodyRef.current.outerHTML,
+    )
+    await shareOrDownloadFile(`EK415-all-jobs-${safeFilename(report.weekLabel)}.html`, html)
+  }
+
   return createPortal(
-    <div className="print-alljobs" role="document" aria-label="All Jobs weekly report">
+    <div className={`print-alljobs${preview ? ' print-preview' : ''}`} ref={bodyRef} role="document" aria-label="All Jobs weekly report">
+      {preview && (
+        <div className="print-actions">
+          <p className="print-actions-note">
+            iPhone par Print dialog nahi khulta — report upar dikh rahi hai. Download dabao, phir Files se kholo
+            aur Share → Print chuno, ya Save to Files se PDF banao.
+          </p>
+          <div className="print-actions-btns">
+            <button type="button" className="btn btn-gold" onClick={download}>
+              ⬇ Download / Share
+            </button>
+            <button type="button" className="btn btn-outline" onClick={() => window.print()}>
+              🖨 Print
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={onDone}>
+              Close
+            </button>
+          </div>
+        </div>
+      )}
       <div className="aj-head">
         <span className="aj-monogram" aria-hidden="true">
           EK

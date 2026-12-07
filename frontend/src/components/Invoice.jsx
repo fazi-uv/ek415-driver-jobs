@@ -1,6 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { fmtMoney, fmtDay, fmtTime12, fmtDate, todayISO } from '../lib.js'
+import { isIOS, buildStandaloneHtml, shareOrDownloadFile, safeFilename } from '../printDoc.js'
 
 // Print-friendly invoice (Faraz, 7 Dec 2026). Rendered through a portal
 // into document.body — outside the app shell — so the print stylesheet
@@ -19,8 +20,18 @@ import { fmtMoney, fmtDay, fmtTime12, fmtDate, todayISO } from '../lib.js'
 //   totalJobs, totalAmount, paidTotal, owedTotal
 // }
 export default function InvoicePrint({ invoice, onDone }) {
+  // iPhone (Faraz, 8 Dec 2026): iOS Safari ignores window.print() — it
+  // does nothing and 'afterprint' never fires, so the Print button looked
+  // dead. On iOS show the invoice on screen instead, with Download /
+  // Share so Faraz can Save to Files and Share → Print from there.
+  const [preview, setPreview] = useState(false)
+  const bodyRef = useRef(null)
   useEffect(() => {
     if (!invoice) return undefined
+    if (isIOS()) {
+      setPreview(true)
+      return undefined
+    }
     const t = setTimeout(() => window.print(), 150)
     const done = () => onDone()
     window.addEventListener('afterprint', done)
@@ -30,10 +41,48 @@ export default function InvoicePrint({ invoice, onDone }) {
     }
   }, [invoice, onDone])
 
+  // Lock the page behind the on-screen preview while it is open.
+  useEffect(() => {
+    if (!preview) return undefined
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = prev
+    }
+  }, [preview])
+
   if (!invoice) return null
 
+  const download = async () => {
+    if (!bodyRef.current) return
+    const html = buildStandaloneHtml(
+      `EK415 invoice — ${invoice.driverName}`,
+      bodyRef.current.outerHTML,
+    )
+    await shareOrDownloadFile(`EK415-invoice-${safeFilename(invoice.driverName)}.html`, html)
+  }
+
   return createPortal(
-    <div className="print-invoice" role="document" aria-label="Invoice">
+    <div className={`print-invoice${preview ? ' print-preview' : ''}`} ref={bodyRef} role="document" aria-label="Invoice">
+      {preview && (
+        <div className="print-actions">
+          <p className="print-actions-note">
+            iPhone par Print dialog nahi khulta — invoice upar dikh rahi hai. Download dabao, phir Files se kholo
+            aur Share → Print chuno, ya Save to Files se PDF banao.
+          </p>
+          <div className="print-actions-btns">
+            <button type="button" className="btn btn-gold" onClick={download}>
+              ⬇ Download / Share
+            </button>
+            <button type="button" className="btn btn-outline" onClick={() => window.print()}>
+              🖨 Print
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={onDone}>
+              Close
+            </button>
+          </div>
+        </div>
+      )}
       <div className="inv-head">
         <span className="inv-monogram" aria-hidden="true">
           EK
