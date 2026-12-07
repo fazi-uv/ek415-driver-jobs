@@ -386,7 +386,9 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
     his own proper column/section showing at a glance how many jobs
     he did and how much he earned, and each driver's section must
     list every job — date, route/suburb, amount — with his total
-    below). Each driver section now starts with its own at-a-glance
+    below). Commit `c077f98`, deployment
+    `d3c1457a-3189-4741-818b-02d6c3149d6b` (all stages success). Each
+    driver section now starts with its own at-a-glance
     summary strip — Jobs performed | Total earned | Paid | Still
     owed — then lists that driver's jobs (Date, Route
     pickup → drop-off, Suburb, Amount, Paid, Fulfilled/JNF) with the
@@ -398,7 +400,8 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
     listed jobs (Ghuman 7 jobs / $485, Shahzaib 7 / $475, Tahir 5 /
     $400 — all Owed). The Date/Time fix (10p/10r), homepage
     "+ Add a Job" and the round + Post wiring are untouched —
-    verified in the new bundle.
+    verified in the new bundle (live CSS `index-BG1PwsUh.css`
+    matches the local build exactly).
 10t. Admin delete syncs to the driver panel (7 Dec 2026, evening —
     Faraz: "jo job hum Admin Panel se delete karein wo driver panel se
     bhi delete ho jaye"). Root cause: the backend DELETE already
