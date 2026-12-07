@@ -40,12 +40,24 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
    jobCount `46`, 16 drivers, Ghuman first at `$485`. (Week One is the
    seed week and never changes; verify the totals the API itself reports
    and cross-check endpoints — do NOT hardcode the all-time totals, Faraz
-   posts test jobs. Live DB at the Dec 7 deploy: 47 jobs total.)
+   posts test jobs. Live DB: 46 jobs total (16 drivers, 46 seed jobs —
+   Faraz's $65 Week Two test job is gone from live D1, most likely
+   deleted by him after testing; nothing was wiped by the deploys).)
 3. Open the Pages site → `/` shows the login screen (EK415 branding,
    Admin/Driver switch, User ID + PIN on both sides — Admin User ID is
    "fraz admin"). The live JS bundle filename must be NEW (different from
    the previous deploy) and contain the new markers — otherwise the Pages
    deployment did not pick up the push (see "Pages auto-deploy does NOT fire" below).
+   `/driver` must show the SAME new-design login (portal hero: gold EK
+   monogram, EK415, "Driver Jobs · Airport Runs", User ID + PIN) — never
+   the old "Drivers Job Portal" page. A remembered login lands on the new
+   driver board, never on an old page.
+3b. Jobs tab (admin): an All Jobs / Drivers Jobs switch. Drivers Jobs lists
+   every driver; tapping one opens their detail with a Daily / Weekly /
+   Monthly pay summary (jobs count + $ each) and Weekly, Monthly and Daily
+   Jobs sections with individual job rows. Post Job: typing a suburb shows
+   the suggestion dropdown (type "Parramatta" — the list must visibly
+   appear and tapping a suggestion fills the field).
 4. `/admin`: the login screen appears (Admin side, User ID "fraz admin" +
    PIN); wrong PIN is rejected; the panel has six tabs (Home · Post Job ·
    Drivers · Jobs · Estimate · Messages) and the Estimate tab embeds the
@@ -124,8 +136,9 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
   Worker deploy below does NOT run migrations. Do NOT re-run it after
   it is applied.
 - Do NOT re-run any of these migrations on the live DB — all are already
-  applied (verified: still 16 drivers, 47 jobs after the Dec 7 step —
-  46 seed + Faraz's own test job).
+  applied (verified: still 16 drivers, 46 jobs after the Dec 7 step —
+  46 seed jobs; Faraz's $65 Week Two test job was deleted from live D1,
+  most likely by him after testing).
 
 ## Pages auto-deploy does NOT fire (important)
 GitHub pushes do NOT trigger a Cloudflare Pages deployment for this

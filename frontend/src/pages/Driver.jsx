@@ -258,17 +258,26 @@ export default function DriverPage() {
 
   return (
     <section className="page page-driver">
-      <p className="eyebrow">Drivers · Open board</p>
-      <h2>Drivers Job Portal</h2>
-      <p className="muted">
+      {/* Shared portal hero — the SAME new-design header as the landing
+          page (gold EK monogram, EK415, tagline). The old "Drivers Job
+          Portal" heading + compact login card used to live here, which is
+          why a remembered login landed on a completely different-looking
+          old page. */}
+      <div className="portal-hero">
+        <span className="login-monogram" aria-hidden="true">EK</span>
+        <span className="portal-hero-name">EK415</span>
+        <span className="portal-hero-tag">Driver Jobs · Airport Runs</span>
+        {login && <span className="portal-hero-who">Logged in as {login.name}</span>}
+      </div>
+      <p className="muted" style={{ textAlign: 'center' }}>
         Log in with your User ID and the personal PIN Faraz gave you, then accept any open job. Accepted jobs move to
         your name in the Admin panel. You cannot change pay or any job details.
       </p>
       {error && <p className="error">{error}</p>}
       {notice && <p className="notice">{notice}</p>}
 
-      <div className="card login-card">
-        {login ? (
+      {login ? (
+        <div className="card login-card">
           <div className="login-state">
             <span>
               Logged in as <strong className="gold">{login.name}</strong>
@@ -279,10 +288,12 @@ export default function DriverPage() {
               Switch
             </button>
           </div>
-        ) : (
-          <LoginPanel initialRole="driver" lockRole compact onDriverLogin={doDriverLogin} />
-        )}
-      </div>
+        </div>
+      ) : (
+        // Full new-design login panel (hero + User ID + PIN), NOT the old
+        // compact card — same panel as the landing page.
+        <LoginPanel initialRole="driver" lockRole onDriverLogin={doDriverLogin} />
+      )}
 
       <WeekPicker weeks={weeks} week={week} onChange={setWeek} />
       {selectedWeek && (

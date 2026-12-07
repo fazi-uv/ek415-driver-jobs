@@ -41,11 +41,14 @@ body {
   font-size: 16px;
   line-height: 1.45;
   -webkit-text-size-adjust: 100%;
-  /* Soft gold glow, fixed behind everything — the frosted glass panels
-     blur over this, which is what makes the glass read as glass. */
+  /* Strong gold glow, fixed behind everything — the frosted glass panels
+     blur over this, which is what makes the glass read as glass. This is
+     the design's glow: bright gold halos top-left and bottom-right, plus
+     a soft centre wash, so nothing on the page reads flat/dry. */
   background-image:
-    radial-gradient(640px 420px at 12% -5%, rgba(240, 192, 64, 0.10), transparent 62%),
-    radial-gradient(520px 520px at 92% 108%, rgba(240, 192, 64, 0.07), transparent 62%);
+    radial-gradient(640px 420px at 12% -5%, rgba(240, 192, 64, 0.22), transparent 62%),
+    radial-gradient(520px 520px at 92% 108%, rgba(240, 192, 64, 0.16), transparent 62%),
+    radial-gradient(700px 500px at 50% 45%, rgba(240, 192, 64, 0.06), transparent 65%);
   background-attachment: fixed;
 }
 
@@ -54,8 +57,8 @@ a { color: var(--gold-bright); }
 .muted { color: var(--muted); }
 .small { font-size: 0.85rem; }
 
-h2 { margin: 0 0 0.25rem; font-size: 1.5rem; color: var(--gold-bright); }
-h3 { margin: 0 0 0.75rem; font-size: 1.1rem; color: var(--gold-bright); }
+h2 { margin: 0 0 0.25rem; font-size: 1.5rem; color: var(--gold-bright); text-shadow: 0 0 18px rgba(240, 192, 64, 0.35); }
+h3 { margin: 0 0 0.75rem; font-size: 1.1rem; color: var(--gold-bright); text-shadow: 0 0 14px rgba(240, 192, 64, 0.28); }
 p { margin: 0.25rem 0 0.75rem; }
 
 /* --- Section eyebrow: what this view is, at a glance --- */
@@ -93,7 +96,7 @@ p { margin: 0.25rem 0 0.75rem; }
   transition: transform 0.15s ease, background 0.2s ease, border-color 0.2s ease;
 }
 .tab:active { transform: scale(0.97); }
-.tab.active { background: var(--gold); border-color: var(--gold); color: #0c0906; font-weight: 700; }
+.tab.active { background: var(--gold); border-color: var(--gold); color: #0c0906; font-weight: 700; box-shadow: 0 0 16px rgba(240, 192, 64, 0.45), 0 4px 14px rgba(0, 0, 0, 0.4); }
 
 /* --- Embedded estimate inside Admin: clearly its own section --- */
 .estimate-embed { border-top: 2px solid var(--gold); padding-top: 1rem; display: flex; flex-direction: column; gap: 1rem; }
@@ -117,7 +120,8 @@ p { margin: 0.25rem 0 0.75rem; }
   background: rgba(12, 9, 6, 0.72);
   backdrop-filter: blur(16px) saturate(1.2);
   -webkit-backdrop-filter: blur(16px) saturate(1.2);
-  border-bottom: 1px solid rgba(240, 192, 64, 0.14);
+  border-bottom: 1px solid rgba(240, 192, 64, 0.35);
+  box-shadow: 0 4px 24px rgba(240, 192, 64, 0.10);
   flex-wrap: wrap;
 }
 .brand { display: flex; align-items: baseline; gap: 0.5rem; white-space: nowrap; }
@@ -131,6 +135,7 @@ p { margin: 0.25rem 0 0.75rem; }
   padding: 0.15rem 0.5rem;
   border-radius: 6px;
   font-size: 0.95rem;
+  box-shadow: 0 0 14px rgba(240, 192, 64, 0.5);
 }
 .brand-name { font-weight: 700; color: var(--text); }
 
@@ -160,10 +165,10 @@ main {
   background: rgba(22, 16, 11, 0.55);
   backdrop-filter: blur(18px) saturate(1.25);
   -webkit-backdrop-filter: blur(18px) saturate(1.25);
-  border: 1px solid rgba(240, 192, 64, 0.16);
+  border: 1px solid rgba(240, 192, 64, 0.35);
   border-radius: 16px;
   padding: 1rem;
-  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45), 0 0 24px rgba(240, 192, 64, 0.14), inset 0 0 0 1px rgba(240, 192, 64, 0.07);
   transition: border-color 0.25s ease, box-shadow 0.25s ease;
 }
 .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
@@ -183,7 +188,7 @@ main {
 }
 .btn:active { transform: scale(0.98); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.btn-gold { background: var(--gold); border-color: var(--gold); color: #0c0906; font-weight: 700; box-shadow: 0 6px 20px rgba(240, 192, 64, 0.25); }
+.btn-gold { background: var(--gold); border-color: var(--gold); color: #0c0906; font-weight: 700; box-shadow: 0 6px 24px rgba(240, 192, 64, 0.45), 0 0 18px rgba(240, 192, 64, 0.35); }
 .btn-gold:hover, .btn-gold:focus-visible { filter: brightness(1.08); outline: none; }
 .btn-outline { background: transparent; border-color: var(--gold-soft); color: var(--gold-bright); }
 .btn-ghost { background: rgba(255, 255, 255, 0.04); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-color: transparent; color: var(--muted); }
@@ -252,12 +257,12 @@ label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; c
 .week-tab:active { transform: scale(0.97); }
 .week-tab .week-label { font-weight: 700; color: var(--gold-bright); }
 .week-tab .week-range { font-size: 0.8rem; color: var(--muted); }
-.week-tab.active { border-color: var(--gold); background: var(--black-3); box-shadow: 0 0 0 1px var(--gold); }
+.week-tab.active { border-color: var(--gold); background: var(--black-3); box-shadow: 0 0 0 1px var(--gold), 0 0 16px rgba(240, 192, 64, 0.35); }
 
 /* --- Header totals --- */
 .stat-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.75rem; }
 @media (max-width: 720px) { .stat-row { grid-template-columns: repeat(2, 1fr); } }
-.stat { background: rgba(22, 16, 11, 0.55); backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2); border: 1px solid rgba(240, 192, 64, 0.16); border-radius: 16px; padding: 0.75rem; display: flex; flex-direction: column; gap: 0.2rem; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
+.stat { background: rgba(22, 16, 11, 0.55); backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2); border: 1px solid rgba(240, 192, 64, 0.32); border-radius: 16px; padding: 0.75rem; display: flex; flex-direction: column; gap: 0.2rem; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), 0 0 18px rgba(240, 192, 64, 0.12); }
 .stat span { font-size: 0.85rem; color: var(--muted); }
 .stat strong { font-size: 1.25rem; }
 .stat strong.gold { font-size: 1.4rem; }
@@ -348,11 +353,11 @@ label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; c
 .job-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.75rem; }
 .job-card {
   display: flex; justify-content: space-between; gap: 1rem; align-items: center;
-  border: 1px solid rgba(240, 192, 64, 0.16); border-radius: 16px; padding: 0.8rem;
+  border: 1px solid rgba(240, 192, 64, 0.35); border-radius: 16px; padding: 0.8rem;
   background: rgba(22, 16, 11, 0.55);
   backdrop-filter: blur(14px) saturate(1.2);
   -webkit-backdrop-filter: blur(14px) saturate(1.2);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35), 0 0 18px rgba(240, 192, 64, 0.12);
 }
 .job-card-main { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; align-items: flex-start; }
 .job-card-main .suburb { font-size: 1.05rem; overflow-wrap: anywhere; }
@@ -365,17 +370,24 @@ label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; c
   .login-form .btn-big { width: 100%; }
 }
 
-/* --- Suburb auto-suggestion --- */
+/* --- Suburb auto-suggestion ---
+   The dropdown must ALWAYS be visible above everything else on the page:
+   solid (not translucent) background so it never washes out, z-index
+   above the bottom bar (40) and top bar (20), and a gold glow border.
+   The box lifts its own stacking context while focused so no card,
+   fieldset or grid can paint over the list. */
 .suburb-box { position: relative; }
+.suburb-box:focus-within { z-index: 45; }
 .suburb-list {
-  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30;
+  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 80;
   list-style: none; margin: 0; padding: 0;
-  background: rgba(22, 16, 11, 0.92); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
-  border: 1px solid var(--gold-soft); border-radius: 8px;
-  max-height: 220px; overflow-y: auto; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  background: #1e1812;
+  border: 1px solid var(--gold-bright); border-radius: 8px;
+  max-height: 220px; overflow-y: auto; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7), 0 0 20px rgba(240, 192, 64, 0.3);
 }
 .suburb-list li { padding: 0.6rem 0.75rem; cursor: pointer; overflow-wrap: anywhere; }
 .suburb-list li.active, .suburb-list li:hover { background: rgba(212, 160, 23, 0.2); }
+.suburb-list li.searching { color: var(--muted); cursor: default; font-style: italic; }
 
 /* --- Modal --- */
 .modal-backdrop {
@@ -445,7 +457,7 @@ label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; c
   text-overflow: ellipsis;
   transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
 }
-.bottombar button.active { background: var(--gold); border-color: var(--gold); color: #0c0906; font-weight: 700; }
+.bottombar button.active { background: var(--gold); border-color: var(--gold); color: #0c0906; font-weight: 700; box-shadow: 0 0 16px rgba(240, 192, 64, 0.45); }
 
 @media (max-width: 720px) {
   /* Phones: the bottom bar takes over section switching; the top tab row
@@ -741,7 +753,7 @@ label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; c
   display: flex; align-items: center; justify-content: center;
   background: linear-gradient(180deg, #eec95f, #c9a227);
   color: #0c0c0e; font-weight: 800; font-size: 1.25rem; letter-spacing: 0.02em;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 0 28px rgba(240, 192, 64, 0.6), 0 6px 20px rgba(0, 0, 0, 0.5);
 }
 .login-brand { font-size: 1.2rem; font-weight: 800; letter-spacing: 0.14em; color: var(--text); }
 .login-tagline { font-size: 0.9rem; color: var(--muted); }
@@ -749,10 +761,10 @@ label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; c
   background: rgba(22, 16, 11, 0.55);
   backdrop-filter: blur(18px) saturate(1.25);
   -webkit-backdrop-filter: blur(18px) saturate(1.25);
-  border: 1px solid rgba(240, 192, 64, 0.16);
+  border: 1px solid rgba(240, 192, 64, 0.35);
   border-radius: 16px;
   padding: 1rem;
-  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45), 0 0 24px rgba(240, 192, 64, 0.14);
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -777,9 +789,13 @@ label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; c
   color: var(--gold-bright); font-size: 0.85rem; font-weight: 700; font-family: inherit;
   min-height: 36px; padding: 0 0.5rem;
 }
-.login-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
-.remember { display: flex; align-items: center; gap: 0.4rem; font-size: 0.9rem; color: var(--text); cursor: pointer; }
-.remember input { width: auto; accent-color: var(--gold); }
+.login-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
+/* Remember me: ONE line — checkbox + label side by side. The global
+   `label` rule sets flex-direction: column and the global `input` rule
+   sets min-height: 48px, which used to stack the checkbox above the
+   label and stretch it 48px tall. Both are overridden here. */
+.remember { display: flex; flex-direction: row; align-items: center; gap: 0.45rem; font-size: 0.9rem; color: var(--text); cursor: pointer; }
+.remember input { width: 18px; height: 18px; min-height: 0; flex: 0 0 auto; accent-color: var(--gold); }
 .link-gold { background: none; border: none; cursor: pointer; color: var(--gold-bright); font-size: 0.9rem; font-weight: 700; font-family: inherit; padding: 0.25rem 0; }
 .login-hint { margin: 0; }
 .login-submit { width: 100%; }
@@ -807,7 +823,7 @@ label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; c
   color: #0c0c0e;
   font-size: 22px; font-weight: 800; line-height: 1;
   display: flex; align-items: center; justify-content: center;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 0 22px rgba(240, 192, 64, 0.55), 0 6px 18px rgba(0, 0, 0, 0.55);
 }
 .post-round-label { color: var(--gold-bright); font-size: 0.8rem; font-weight: 700; }
 .post-round-btn.active .post-round { box-shadow: 0 0 0 2px var(--gold-bright), 0 6px 18px rgba(0, 0, 0, 0.55); }
@@ -890,6 +906,43 @@ label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; c
   padding: 0.45rem 0.6rem; border: 1px solid var(--border); border-radius: 10px;
   background: rgba(255, 255, 255, 0.03);
 }
-.driver-job-time { font-size: 0.85rem; color: var(--muted); min-width: 3.4rem; }
+/* --- Portal hero (shared by /driver and /admin): the SAME new-design
+   header everywhere — gold EK monogram, EK415, tagline — so a remembered
+   login never lands on a different-looking old page. --- */
+.portal-hero {
+  display: flex; flex-direction: column; align-items: center; gap: 0.35rem;
+  text-align: center; padding: 0.5rem 0 0.25rem;
+}
+.portal-hero .login-monogram { width: 48px; height: 48px; font-size: 1.1rem; }
+.portal-hero-name { font-size: 1.15rem; font-weight: 800; letter-spacing: 0.14em; color: var(--text); }
+.portal-hero-tag { font-size: 0.9rem; color: var(--muted); }
+.portal-hero-who { font-size: 0.95rem; color: var(--gold-bright); font-weight: 700; }
+
+/* --- Jobs tab: All Jobs / Drivers Jobs switch (pill switch, like the
+   login role switch) --- */
+.jobs-view-switch {
+  display: flex; gap: 0.25rem; padding: 0.25rem; margin-bottom: 0.75rem;
+  background: rgba(0, 0, 0, 0.35); border: 1px solid var(--border); border-radius: 999px;
+}
+.jobs-view-switch button {
+  flex: 1; min-height: 44px; border: none; border-radius: 999px; cursor: pointer;
+  background: transparent; color: var(--muted); font-size: 1rem; font-weight: 700; font-family: inherit;
+}
+.jobs-view-switch button.active { background: var(--gold); color: #0c0906; box-shadow: 0 0 16px rgba(240, 192, 64, 0.45); }
+
+/* --- Driver pay summary (Daily / Weekly / Monthly) inside a driver's
+   panel: three glowing stat chips — jobs count + pay for each period. --- */
+.pay-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
+@media (max-width: 520px) { .pay-summary { grid-template-columns: 1fr; } }
+.pay-summary .stat { padding: 0.6rem; }
+.pay-summary .stat span { font-size: 0.8rem; }
+.pay-summary .stat strong { font-size: 1.05rem; }
+.pay-summary .stat small { color: var(--muted); font-size: 0.8rem; }
+
+/* --- Drivers Jobs list inside the Jobs tab: totals beside each driver's
+   name (the rows reuse the Drivers tab's .driver-list styles). --- */
+.jobs-driver-total { text-align: right; font-size: 0.9rem; white-space: nowrap; }
+.jobs-driver-total strong { color: var(--gold-bright); }
+
 .driver-job-route { flex: 1; min-width: 8rem; overflow-wrap: anywhere; }
 .driver-job-badges { display: flex; gap: 0.3rem; flex-wrap: wrap; }

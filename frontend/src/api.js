@@ -117,7 +117,9 @@ export const api = {
   estimate: (week) =>
     request(`/api/estimate${week ? `?week=${encodeURIComponent(week)}` : ''}`, { retry: true }),
   suburbs: (q) =>
-    request(`/api/suburbs?q=${encodeURIComponent(q)}`, { retry: true }).then((d) => d.suggestions),
+    request(`/api/suburbs?q=${encodeURIComponent(q)}`, { retry: true }).then((d) =>
+      Array.isArray(d?.suggestions) ? d.suggestions : []
+    ),
 
   // --- Admin writes (X-Admin-PIN) ---
   createDriver: (driver) => request('/api/drivers', { method: 'POST', body: driver, pin: true }).then((d) => d.driver),

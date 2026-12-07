@@ -85,6 +85,7 @@ export default function AdminPage() {
   const [unlocked, setUnlocked] = useState(hasPin())
   const [pinError, setPinError] = useState('')
   const [tab, setTab] = useState('home') // Dashboard first, like the design
+  const [jobsView, setJobsView] = useState('all') // Jobs tab: 'all' = All Jobs by week, 'drivers' = Drivers Jobs
   const [drivers, setDrivers] = useState([])
   const [weeks, setWeeks] = useState([])
   const [week, setWeek] = useState('')
@@ -616,7 +617,7 @@ export default function AdminPage() {
             <h3>Drivers ({drivers.length})</h3>
             <p className="muted small">
               Tap a driver&apos;s name to open their panel — their User ID and PIN, how many jobs they covered, and
-              their Weekly and Daily jobs in separate sections, each job on its own row.
+              their Weekly, Monthly and Daily jobs in separate sections, each job on its own row.
             </p>
             <input
               type="search"
@@ -697,7 +698,32 @@ export default function AdminPage() {
 
       {tab === 'jobs' && (
         <div className="card">
-          <h3>All jobs by week</h3>
+          <h3>Jobs</h3>
+          {/* All Jobs / Drivers Jobs — two views of the same jobs. All Jobs
+              is the week-by-week table; Drivers Jobs lists every driver and
+              opens that driver's Daily / Weekly / Monthly detail. */}
+          <div className="jobs-view-switch" role="tablist" aria-label="Jobs view">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={jobsView === 'all'}
+              className={jobsView === 'all' ? 'active' : ''}
+              onClick={() => setJobsView('all')}
+            >
+              All Jobs
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={jobsView === 'drivers'}
+              className={jobsView === 'drivers' ? 'active' : ''}
+              onClick={() => setJobsView('drivers')}
+            >
+              Drivers Jobs
+            </button>
+          </div>
+          {jobsView === 'all' && (
+            <>
           <WeekPicker weeks={weeks} week={week} onChange={setWeek} />
           {selectedWeek && (
             <p className="muted">
@@ -823,6 +849,60 @@ export default function AdminPage() {
                 </div>
               </div>
             ))
+          )}
+            </>
+          )}
+          {jobsView === 'drivers' && (
+            <>
+              <p className="muted small">
+                Tap a driver to see their Daily, Weekly and Monthly jobs and pay — each with its own jobs count and
+                pay, plus that driver's individual job rows.
+              </p>
+              {drivers.length === 0 ? (
+                <p className="muted">No drivers yet — add one in the Drivers tab.</p>
+              ) : (
+                <ul className="driver-list">
+                  {drivers.map((d) => {
+                    const dj = acceptedAll.filter((j) => j.driverId === d.id)
+                    return (
+                      <li key={d.id} className={openDriverId === d.id ? 'open' : ''}>
+                        <button
+                          type="button"
+                          className="driver-head"
+                          onClick={() => toggleDriverPanel(d)}
+                          aria-expanded={openDriverId === d.id}
+                        >
+                          <span className="driver-ava" aria-hidden="true">
+                            {d.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}
+                          </span>
+                          <span className="driver-head-main">
+                            <strong>{d.name}</strong>
+                            <span className="muted small">
+                              {d.username ? `@${d.username}` : 'No User ID yet'}
+                              {d.vehicle ? ` · ${d.vehicle}` : ''}
+                            </span>
+                          </span>
+                          <span className="jobs-driver-total">
+                            {dj.length} jobs · <strong>{fmtMoney(sumPay(dj))}</strong>
+                          </span>
+                          <span className="driver-chev" aria-hidden="true">{openDriverId === d.id ? '▴' : '▾'}</span>
+                        </button>
+                        {openDriverId === d.id && (
+                          <DriverPanel
+                            driver={d}
+                            jobs={driverJobs[d.id] || null}
+                            weeks={weeks}
+                            onSaveLogin={saveDriverLogin}
+                            onEdit={() => setEditingDriver(d)}
+                            onDelete={() => deleteDriver(d)}
+                          />
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </>
           )}
         </div>
       )}
@@ -1012,15 +1092,26 @@ export function WeekPicker({ weeks, week, onChange }) {
   )
 }
 
-// Driver panel (Drivers tab): opens below the driver's name when tapped.
+// Driver panel (Drivers tab and Jobs → Drivers Jobs): opens below the driver's name when tapped.
 // Top: name, @User ID and PIN in the login strip (allotted by Faraz —
 // ✎ Edit, then the User ID and the pre-filled PIN, both auto-saving on
-// edit with no Save button). Below: how many jobs they covered, then
-// Weekly Jobs and Daily Jobs in SEPARATE sections — each with that
+// edit with no Save button). Below: how many jobs they covered, a Daily /
+// Weekly / Monthly pay summary (jobs count + pay for each period), then
+// Weekly, Monthly and Daily Jobs in SEPARATE sections — each with that
 // driver's INDIVIDUAL job rows (time, route, $, Fulfilled/GNF, Paid/Unpaid),
 // not just week/day totals.
 function DriverPanel({ driver, jobs, weeks, onSaveLogin, onEdit, onDelete }) {
   const total = jobs ? jobs.reduce((s, j) => s + (Number(j.pay) || 0), 0) : 0
+
+  // Pay summary: Daily / Weekly / Monthly — jobs count + pay for each
+  // period, from this driver's own jobs.
+  const today = todayISO()
+  const weekStart = mondayOf(today)
+  const month = today.slice(0, 7)
+  const monthLabel = new Date(`${month}-01T00:00:00`).toLocaleDateString('en-AU', { month: 'long', year: 'numeric' })
+  const todayJobs = (jobs || []).filter((j) => j.date === today)
+  const weekJobs = (jobs || []).filter((j) => j.weekStart === weekStart)
+  const monthJobs = (jobs || []).filter((j) => (j.date || '').slice(0, 7) === month)
 
   // Weekly sections: group by week_start, newest week first.
   const byWeek = new Map()
@@ -1039,6 +1130,23 @@ function DriverPanel({ driver, jobs, weeks, onSaveLogin, onEdit, onDelete }) {
         total: js.reduce((s, j) => s + (Number(j.pay) || 0), 0),
       }
     })
+
+  // Monthly sections: group by YYYY-MM, newest month first.
+  const byMonth = new Map()
+  for (const j of jobs || []) {
+    const ym = (j.date || '').slice(0, 7)
+    if (!ym) continue
+    if (!byMonth.has(ym)) byMonth.set(ym, [])
+    byMonth.get(ym).push(j)
+  }
+  const monthSections = [...byMonth.entries()]
+    .sort((a, b) => (a[0] < b[0] ? 1 : -1))
+    .map(([ym, js]) => ({
+      key: ym,
+      title: new Date(`${ym}-01T00:00:00`).toLocaleDateString('en-AU', { month: 'long', year: 'numeric' }),
+      jobs: js,
+      total: js.reduce((s, j) => s + (Number(j.pay) || 0), 0),
+    }))
 
   // Daily sections: group by date, newest day first.
   const daySections = groupByDay([...(jobs || [])].sort((a, b) => (a.date < b.date ? 1 : -1)))
@@ -1062,6 +1170,23 @@ function DriverPanel({ driver, jobs, weeks, onSaveLogin, onEdit, onDelete }) {
           <p className="driver-covered">
             Jobs covered: <strong>{jobs.length} all time</strong> · <strong className="gold">{fmtMoney(total)} earned</strong>
           </p>
+          <div className="pay-summary" aria-label="Pay summary">
+            <div className="stat">
+              <span>Daily pay · today</span>
+              <strong>{fmtMoney(sumPay(todayJobs))}</strong>
+              <small>{todayJobs.length} job{todayJobs.length !== 1 ? 's' : ''} · {fmtDay(today)}</small>
+            </div>
+            <div className="stat">
+              <span>Weekly pay · this week</span>
+              <strong>{fmtMoney(sumPay(weekJobs))}</strong>
+              <small>{weekJobs.length} job{weekJobs.length !== 1 ? 's' : ''} · week of {fmtDay(weekStart)}</small>
+            </div>
+            <div className="stat">
+              <span>Monthly pay · {monthLabel}</span>
+              <strong>{fmtMoney(sumPay(monthJobs))}</strong>
+              <small>{monthJobs.length} job{monthJobs.length !== 1 ? 's' : ''} · {monthLabel}</small>
+            </div>
+          </div>
           <div className="driver-job-sections">
             <div className="driver-job-section">
               <h4>Weekly Jobs</h4>
@@ -1069,6 +1194,24 @@ function DriverPanel({ driver, jobs, weeks, onSaveLogin, onEdit, onDelete }) {
                 <p className="muted small">No jobs yet.</p>
               ) : (
                 weekSections.map((sec) => (
+                  <div key={sec.key} className="driver-job-group">
+                    <div className="driver-job-group-head">
+                      <span>{sec.title}</span>
+                      <span>
+                        {sec.jobs.length} jobs · {fmtMoney(sec.total)}
+                      </span>
+                    </div>
+                    <DriverJobRows jobs={sec.jobs} />
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="driver-job-section">
+              <h4>Monthly Jobs</h4>
+              {monthSections.length === 0 ? (
+                <p className="muted small">No jobs yet.</p>
+              ) : (
+                monthSections.map((sec) => (
                   <div key={sec.key} className="driver-job-group">
                     <div className="driver-job-group-head">
                       <span>{sec.title}</span>
@@ -1115,7 +1258,7 @@ function DriverPanel({ driver, jobs, weeks, onSaveLogin, onEdit, onDelete }) {
   )
 }
 
-// One individual job row inside a Weekly / Daily section: time, route,
+// One individual job row inside a Weekly / Monthly / Daily section: time, route,
 // pay, and the two states Faraz sets in Jobs.
 function DriverJobRows({ jobs }) {
   return (
