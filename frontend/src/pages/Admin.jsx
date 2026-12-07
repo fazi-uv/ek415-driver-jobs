@@ -51,6 +51,8 @@ const TABS = [
 ]
 
 // Bottom bar (screenshot): Home · Drivers · Post (round gold +) · Weeks · Chat.
+// The round + Post button opens the full-screen Post a Job form directly
+// (Faraz, 7 Dec 2026, live fix) — see its onClick in the BottomBar below.
 const BOTTOM_TABS = [
   { id: 'home', label: 'Home', icon: 'home' },
   { id: 'drivers', label: 'Drivers', icon: 'list' },
@@ -1468,7 +1470,10 @@ export default function AdminPage() {
           + button, raised in the centre) · Weeks · Chat. FIXED (Faraz,
           7 Dec 2026): stuck in one place at the bottom, always visible,
           never moving — all content sits above it. On phones the top
-          tab row hides and this bar takes over. */}
+          tab row hides and this bar takes over. The round + Post button
+          opens the full-screen Post a Job form DIRECTLY (Faraz, 7 Dec
+          2026, live fix) — same as the "+ Post a Job" button, not just
+          the Post tab. */}
       <BottomBar label="Admin sections">
           {BOTTOM_TABS.map((t) =>
             t.round ? (
@@ -1479,7 +1484,13 @@ export default function AdminPage() {
                 className={`post-round-btn ${tab === t.id ? 'active' : ''}`}
                 aria-label="Post a job"
                 onClick={() => {
+                  // Round + Post (Faraz, 7 Dec 2026, live fix): open the
+                  // full-screen Post a Job form at once — Pickup,
+                  // Drop-off, Suburb, Date, Time, Pay, all aligned —
+                  // instead of only switching to the Post tab. Same as
+                  // the "+ Post a Job" button on the homepage.
                   goTab(t.id)
+                  openPostForm()
                 }}
               >
                 <span className="post-round" aria-hidden="true">＋</span>
