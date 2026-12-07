@@ -548,6 +548,40 @@ backend on Cloudflare Workers + D1. Everything below is free-tier at this scale.
     his phone.
     Commit 48eb39f, deployment 58f65249-a85f-4b6d-a68f-410fe28361aa
     (all stages success).
+10y. Date/Time icon pickers (7 Dec 2026, evening — Faraz: "Date aur
+    Time par icons laga do — main icons laga ke set kar liya karun").
+    The native date/time boxes are gone from every form: the visible
+    control is now an icon-picker row — gold calendar icon for Date,
+    gold clock icon for Time, with the chosen value as left-aligned
+    text (Date e.g. "Mon, 7 Dec 2026", Time e.g. "06:30 AM"; empty
+    Time shows muted "Pick a time", empty date "Pick a date"). The
+    native input stays in the DOM, fully transparent and covering the
+    whole row, so tapping the row opens the native iOS Safari picker
+    and the value flows back through the same onChange. Submitted
+    data unchanged (date YYYY-MM-DD, time HH:MM); Date still defaults
+    to today, Time still starts empty by design — no default invented.
+    Applied in all 4 places: Post a Job (JobForm.jsx), Add Job
+    (AddJobForm.jsx), Edit Job (Admin.jsx .datetime-row) and Range
+    From/To (Admin.jsx). New component
+    frontend/src/components/IconPickerField.jsx; CSS .icon-picker
+    block in index.css. The WebKit alignment rules (10r) are NOT
+    removed — this sits on top of them. Same 48px box/gutter as the
+    other fields, no glow. Verified in the new live bundle (JS
+    index-CFbBoC-R.js, CSS index-Cb_tU8u5.css): "icon-picker",
+    "icon-picker-native", "Pick a date", "Pick a time", "+ Add a
+    Job", "Pick a driver" and `post-round-btn` all present, zero
+    "GNF", CSS has `.icon-picker` and the WebKit
+    date-and-time-value rules, `print-alljobs` and `aj-day-section`
+    intact (Print 10v, delete sync 10t, Call buttons 10u, header
+    10x untouched). Worker health ok; Week One still 46 jobs /
+    $3,305 via the live API. The tap itself needs Faraz's phone
+    check — open Post a Job, tap the gold calendar/clock icon, set a
+    date/time, and confirm the value shows left-aligned.
+    Commit f3ef130b506ab3a479ad39667ea536443231fa53, deployment
+    60c56dd5-410b-48ed-8476-180acaf58f55 (all stages success; the
+    deployment built branch HEAD 3cda38c2, a docs-only commit on top
+    of f3ef130b, so the live bundle includes this change — verified
+    by the icon-picker markers in the served JS/CSS).
 11. `/estimate` redirects to `/admin` — there is no standalone Estimate
     portal (two portals only: Admin + Driver).
 
